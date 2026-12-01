@@ -1,0 +1,247 @@
+# Hợp đồng dùng chung giữa các module
+
+## 1. Quy tắc API và dữ liệu chung
+
+### Danh sách phân trang
+
+Khi endpoint trả về danh sách phân trang, response có dạng:
+
+```ts
+interface PageResponse<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+interface PageQuery {
+  page?: number;
+  limit?: number;
+}
+```
+
+- `items`: các bản ghi của trang hiện tại.
+- `total`: tổng số bản ghi thỏa điều kiện lọc, trước khi phân trang.
+- `page`, `limit`: số trang và số bản ghi mỗi trang; đều là số nguyên JSON.
+- Tên trường dùng đúng `items`, `total`, `page`, `limit` ở tất cả module.
+- Nếu không truyền query params: mặc định `page = 1`, `limit = 10`.
+- `page` phải là số nguyên từ `1` trở lên; `limit` phải là số nguyên từ `1`
+  đến `100`. Giá trị ngoài phạm vi trả `400` thay vì âm thầm đổi query.
+
+Đây là quy ước cho endpoint phân trang mới. Hiện `VuViecService.findAll()`
+trả `CaseSummary[]` không phân trang, nên chưa theo response này.
+
+### Lỗi HTTP
+
+Response lỗi chuẩn chỉ có dạng:
+
+```json
+{ "message": "Mô tả lỗi" }
+```
+
+| HTTP status | Dùng khi |
+|---|---|
+| `400` | Dữ liệu đầu vào không hợp lệ hoặc yêu cầu sai |
+| `401` | Chưa xác thực hoặc thông tin xác thực không hợp lệ |
+| `403` | Đã xác thực nhưng thiếu quyền |
+| `404` | Không tìm thấy tài nguyên |
+| `409` | Xung đột dữ liệu, ví dụ giá trị duy nhất đã tồn tại |
+
+Không trả thêm `detail`, stack trace hay dữ liệu nội bộ trong response lỗi.
+Lỗi ngoài các trường hợp trên tiếp tục được xử lý theo filter chung của ứng
+dụng. Đây là hợp đồng mục tiêu; trong code hiện tại, `AllExceptionsFilter`
+vẫn trả thêm `detail` cho lỗi PostgreSQL `23505`, cần được chỉnh riêng để
+khớp hoàn toàn quy ước này.
+
+## 2. Hợp đồng giữa các module
+
+Kiểu TypeScript dưới đây dùng tên cột theo schema hiện tại. PostgreSQL `UUID`
+được biểu diễn bằng `string`; `TIMESTAMPTZ` là `Date` trong bản ghi backend
+và được JSON serialize thành chuỗi ISO 8601. Các kiểu kết quả trong mục này
+là hợp đồng mục tiêu, chưa có implementation tương ứng trong repo.
+
+### 2.1 `users` cung cấp cho `auth`
+
+```ts
+type PermissionCode =
+  | 'CASE_CREATE'
+  | 'CASE_VIEW'
+  | 'CASE_UPDATE'
+  | 'CASE_ASSIGN'
+  | 'ACTIVITY_CREATE'
+  | 'ATTACHMENT_MANAGE'
+  | 'SUBJECT_MANAGE'
+  | 'VEHICLE_MANAGE'
+  | 'USER_ROLE_MANAGE'
+  | 'AUDIT_LOG_VIEW';
+
+interface AuthUserRecord {
+  id: string;
+  username: string;
+  password_hash: string;
+  full_name: string;
+  role_id: string;
+  role_code: string;
+  permissions: PermissionCode[];
+  is_active: boolean;
+}
+
+interface UserRecord {
+  id: string;
+  username: string;
+  full_name: string;
+  role_id: string;
+  role_code: string;
+  permissions: PermissionCode[];
+  is_active: boolean;
+  created_at: Date;
+  updated_at: Date;
+}
+```
+
+| Hàm | Tham số | Kết quả |
+|---|---|---|
+| `UsersService.findByUsername(username)` | `username: string` | `Promise<AuthUserRecord \| null>` |
+| `UsersService.findById(id)` | `id: string` (UUID) | `Promise<UserRecord \| null>` |
+
+`findByUsername` trả `password_hash` nội bộ để `auth` kiểm tra mật khẩu; không
+được đưa trường này vào response API, payload người dùng hiện tại hay log.
+`findById` không trả `password_hash`. Hai hàm trả `null` nếu không tìm thấy;
+`auth` chịu trách nhiệm quyết định phản hồi `401`.
+
+Cả hai hàm lấy `role_code` từ `roles.code` và danh sách `permissions` bằng
+JOIN `roles` → `role_permissions` → `permissions`; module `auth` dùng trực
+tiếp dữ liệu này, không tự viết lại truy vấn JOIN. Khi vai trò chưa được gán
+quyền, `permissions` trả về mảng rỗng (`[]`), không phải `null`.
+
+### 2.2 `audit-logs` cung cấp cho `users`, `auth`, `cases`
+
+```ts
+type AuditAction =
+  | 'LOGIN'
+  | 'LOGOUT'
+  | 'CREATE'
+  | 'UPDATE'
+  | 'DEACTIVATE'
+  | 'VIEW';
+
+type AuditResult = 'SUCCESS' | 'FAILED';
+
+interface AuditLogInput {
+  user_id: string | null;
+  username: string | null;
+  case_id: string | null;
+  action: AuditAction;
+  result: AuditResult;
+  ip_address: string | null;
+}
+```
+
+| Hàm | Tham số | Kết quả |
+|---|---|---|
+| `AuditLogsService.log(input)` | `input: AuditLogInput` | `Promise<void>` |
+
+`log` ghi vào `audit_logs`; `user_id`, `username`, `case_id` và `ip_address`
+theo nullability của schema. Với hoạt động không gắn hồ sơ, `case_id` là
+`null`. `action` chỉ dùng các mã trong union trên; cột SQL hiện là
+`VARCHAR(50)` và chưa có CHECK constraint cho tập giá trị này.
+
+Trước khi INSERT, `log` tự cắt `username` tối đa 50 ký tự và `ip_address` tối
+đa 45 ký tự để khớp `VARCHAR(50)` và `VARCHAR(45)` trong schema. Giá trị
+`null` được giữ nguyên.
+
+Quy ước hành động: `LOGIN`/`LOGOUT` cho xác thực; `CREATE`/`UPDATE` cho tạo
+mới/cập nhật dữ liệu; `DEACTIVATE` cho vô hiệu hóa tài khoản hoặc bản ghi;
+`VIEW` cho truy cập dữ liệu cần kiểm toán. `result` ghi `SUCCESS` hoặc
+`FAILED`, bao gồm cả lần đăng nhập thất bại.
+
+`log` tự bắt lỗi khi ghi audit, ghi lỗi bằng logger phía server và không
+throw/reject lỗi audit ra caller. Lỗi audit không được làm hỏng luồng nghiệp
+vụ chính. Không ghi mật khẩu, `password_hash`, token hay nội dung nhạy cảm vào
+log.
+
+### 2.3 `auth` cung cấp cho toàn ứng dụng
+
+```ts
+interface CurrentUserContext {
+  id: string;
+  username: string;
+  full_name: string;
+  role_id: string;
+  role_code: string;
+  permissions: PermissionCode[];
+}
+
+declare function CurrentUser(): ParameterDecorator;
+declare function RequirePermissions(...codes: PermissionCode[]): CustomDecorator<string>;
+declare function Public(): CustomDecorator<string>;
+```
+
+| API | Đầu vào | Kết quả / tác dụng |
+|---|---|---|
+| `@CurrentUser()` | Không có tham số | `ParameterDecorator`; cung cấp `CurrentUserContext` đã xác thực cho handler |
+| `@RequirePermissions(...codes)` | `...codes: PermissionCode[]` | `CustomDecorator<string>`; chỉ cho qua khi người dùng có đủ tất cả mã quyền yêu cầu |
+| `@Public()` | Không có tham số | `CustomDecorator<string>`; đánh dấu route không cần xác thực |
+
+`CurrentUserContext` là dữ liệu đã xác thực, không bao gồm `password_hash`.
+`permissions` chứa mã quyền từ `permissions.code`; guard phải trả `401` khi
+chưa xác thực và `403` khi không đủ quyền. `@Public()` bỏ qua yêu cầu xác thực
+cho route được đánh dấu; không tự cấp quyền cho route khác.
+
+## 3. Mã quyền chuẩn (Permission Codes)
+
+Các mã dưới đây lấy nguyên văn từ seed của bảng `permissions`; giữ nguyên
+chính tả và chữ hoa khi dùng trong guard, decorator và dữ liệu vai trò.
+
+| Permission code | Module trong seed | Chức năng |
+|---|---|---|
+| `CASE_CREATE` | `CASES` | Tạo hồ sơ vụ việc |
+| `CASE_VIEW` | `CASES` | Xem và tra cứu hồ sơ vụ việc |
+| `CASE_UPDATE` | `CASES` | Cập nhật thông tin hồ sơ |
+| `CASE_ASSIGN` | `CASES` | Phân công cán bộ xử lý |
+| `ACTIVITY_CREATE` | `CASE_ACTIVITIES` | Ghi nhận diễn biến xử lý |
+| `ATTACHMENT_MANAGE` | `ATTACHMENTS` | Tải lên và gỡ tệp đính kèm |
+| `SUBJECT_MANAGE` | `SUBJECTS` | Quản lý đối tượng liên quan |
+| `VEHICLE_MANAGE` | `VEHICLES` | Quản lý phương tiện liên quan |
+| `USER_ROLE_MANAGE` | `USERS` | Quản lý tài khoản và phân quyền |
+| `AUDIT_LOG_VIEW` | `AUDIT_LOGS` | Xem nhật ký truy cập hệ thống |
+
+Đây là toàn bộ mã quyền được seed hiện tại. Schema không có mã quyền `LOGIN`
+hay `LOGOUT`; đó là `audit_logs.action`, không phải permission. Không tự đổi
+tên hoặc suy diễn thêm permission code nếu chưa cập nhật seed/schema và hợp
+đồng tương ứng.
+
+## 4. Quy tắc gọi chéo và tránh circular dependency
+
+### Hướng phụ thuộc mục tiêu
+
+```text
+AppModule
+├── UsersModule ───────────────> AuditLogsModule
+├── AuthModule ──> UsersModule
+│       └─────────────────────> AuditLogsModule
+└── CasesModule ─> UsersModule
+        └─────────────────────> AuditLogsModule
+
+UsersModule, AuthModule, CasesModule, AuditLogsModule
+        └─────────────────────> DatabaseModule
+```
+
+Mũi tên `A -> B` nghĩa là `A` được phép import `B` trong NestJS.
+
+- `AuthModule` import `UsersModule` để gọi hai hàm tra cứu người dùng; import
+  `AuditLogsModule` để ghi `LOGIN`/`LOGOUT`.
+- `UsersModule` và `CasesModule` có thể import `AuditLogsModule` để ghi hoạt
+  động của mình. `CasesModule` có thể import `UsersModule` nếu cần tra cứu
+  người được phân công; quan hệ khóa ngoại trong database tự nó không bắt
+  buộc phải import module.
+- `AuditLogsModule` chỉ phụ thuộc `DatabaseModule`; không import `UsersModule`,
+  `AuthModule` hay `CasesModule`. Nó nhận ID/username qua `AuditLogInput`.
+- Không để `UsersModule` import `AuthModule`, hoặc `AuditLogsModule` import
+  ngược lại các module gọi nó. Các module nghiệp vụ cùng được khai báo ở
+  `AppModule`; tránh kết nối vòng và không dùng `forwardRef()` để che vòng
+  phụ thuộc có thể loại bỏ.
+
+Đây là sơ đồ mục tiêu. Hiện `AppModule` chỉ đăng ký `DatabaseModule`,
+`HealthModule` và `VuViecModule`; cần cập nhật imports/exports khi các module
+mới được triển khai.
