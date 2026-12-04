@@ -1,0 +1,11 @@
+export type PermissionCode =
+  | 'CASE_CREATE'
+  | 'CASE_VIEW'
+  | 'CASE_UPDATE'
+  | 'CASE_ASSIGN'
+  | 'ACTIVITY_CREATE'
+  | 'ATTACHMENT_MANAGE'
+  | 'SUBJECT_MANAGE'
+  | 'VEHICLE_MANAGE'
+  | 'USER_ROLE_MANAGE'
+  | 'AUDIT_LOG_VIEW';

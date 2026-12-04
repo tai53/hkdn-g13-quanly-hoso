@@ -1,0 +1,8 @@
+import { Module } from '@nestjs/common';
+import { AuditLogsModule } from '../audit-logs/audit-logs.module';
+import { UsersModule } from '../users/users.module';
+
+@Module({
+  imports: [UsersModule, AuditLogsModule],
+})
+export class AuthModule {}
