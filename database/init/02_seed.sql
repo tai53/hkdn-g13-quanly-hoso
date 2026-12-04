@@ -42,13 +42,13 @@ INSERT INTO role_permissions (role_id, permission_id) VALUES
     ('11111111-1111-1111-1111-111111111104', '22222222-2222-2222-2222-222222222209'),
     ('11111111-1111-1111-1111-111111111104', '22222222-2222-2222-2222-222222222210');
 
--- 4. TÀI KHOẢN NGƯỜI DÙNG (users - mật khẩu mẫu đã băm bcrypt)
+-- 4. TÀI KHOẢN NGƯỜI DÙNG (users - mật khẩu test "Test@1234" đã băm bằng bcryptjs, xem README)
 INSERT INTO users (id, username, password_hash, full_name, role_id, is_active) VALUES
-    ('33333333-3333-3333-3333-333333333301', 'tiepnhan01', '$2b$10$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW', 'Nguyễn Văn An',   '11111111-1111-1111-1111-111111111101', TRUE),
-    ('33333333-3333-3333-3333-333333333302', 'xuly01',     '$2b$10$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW', 'Trần Minh Tâm',   '11111111-1111-1111-1111-111111111102', TRUE),
-    ('33333333-3333-3333-3333-333333333303', 'quanly01',   '$2b$10$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW', 'Lê Hoàng Phúc',   '11111111-1111-1111-1111-111111111103', TRUE),
-    ('33333333-3333-3333-3333-333333333304', 'admin',      '$2b$10$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW', 'Quản Trị Viên',   '11111111-1111-1111-1111-111111111104', TRUE),
-    ('33333333-3333-3333-3333-333333333305', 'xuly_cu',    '$2b$10$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW', 'Phạm Quốc Bảo',   '11111111-1111-1111-1111-111111111102', FALSE);
+    ('33333333-3333-3333-3333-333333333301', 'tiepnhan01', '$2b$10$WVTDC4TQaRhemwqo3.YPteFTjmpPuirveyiOvGJfQcnZCQ9cvc2P.', 'Nguyễn Văn An',   '11111111-1111-1111-1111-111111111101', TRUE),
+    ('33333333-3333-3333-3333-333333333302', 'xuly01',     '$2b$10$gESBGVbRhzKCEjGcuF1P6e3VhSpKWLW8QgDXA.fL6NFyVKBBIG3Mm', 'Trần Minh Tâm',   '11111111-1111-1111-1111-111111111102', TRUE),
+    ('33333333-3333-3333-3333-333333333303', 'quanly01',   '$2b$10$z2hm8gaQPVA5ZQPQuyeFjuGwtgQT.0fd6PoHTfxH5tx/iowLsYAie', 'Lê Hoàng Phúc',   '11111111-1111-1111-1111-111111111103', TRUE),
+    ('33333333-3333-3333-3333-333333333304', 'admin',      '$2b$10$qejjyKdV9.msorXgxrzlwebbV/l.xbKCvgiL9qW5l8jf5y3wEQjqi', 'Quản Trị Viên',   '11111111-1111-1111-1111-111111111104', TRUE),
+    ('33333333-3333-3333-3333-333333333305', 'xuly_cu',    '$2b$10$AB90vSSZAVlOZ09/PnDFBeWuQjb5MTUIbj2Br2Cv0Q3am6yT026oq', 'Phạm Quốc Bảo',   '11111111-1111-1111-1111-111111111102', FALSE);
 
 -- 5. HỒ SƠ VỤ VIỆC (cases)
 INSERT INTO cases (id, code, title, occurred_at, location, summary, status, assignee_id) VALUES

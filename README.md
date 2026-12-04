@@ -172,6 +172,26 @@ Toàn bộ cấu hình nằm trong **một file `.env` duy nhất ở thư mục
   ```
   (thay `postgres` / `quanly_hoso` bằng `DB_USER` / `DB_NAME` trong `.env` nếu đã đổi)
 
+## Tài khoản mẫu (Seed Data)
+5 tài khoản seed trong [`database/init/02_seed.sql`](database/init/02_seed.sql) dùng chung một mật khẩu test (chỉ dùng cho môi trường phát triển/kiểm thử), đã được băm bằng `bcryptjs`:
+
+- **Mật khẩu test chung:** `Test@1234`
+
+| Username | Họ tên | Vai trò (`role_code`) | Trạng thái (`is_active`) | Ghi chú |
+|---|---|---|---|---|
+| `tiepnhan01` | Nguyễn Văn An | `INTAKE_OFFICER` (Cán bộ tiếp nhận) | `TRUE` (Hoạt động) | Tài khoản mẫu đăng nhập được |
+| `xuly01` | Trần Minh Tâm | `CASE_OFFICER` (Cán bộ xử lý) | `TRUE` (Hoạt động) | Tài khoản mẫu đăng nhập được |
+| `quanly01` | Lê Hoàng Phúc | `CASE_MANAGER` (Người quản lý nghiệp vụ) | `TRUE` (Hoạt động) | Tài khoản mẫu đăng nhập được |
+| `admin` | Quản Trị Viên | `SYSTEM_ADMIN` (Quản trị hệ thống) | `TRUE` (Hoạt động) | Tài khoản mẫu đăng nhập được |
+| `xuly_cu` | Phạm Quốc Bảo | `CASE_OFFICER` (Cán bộ xử lý) | `FALSE` (Ngừng hoạt động) | Dùng test trường hợp tài khoản bị khóa |
+
+> Nếu database đã được khởi tạo trước đó, chạy `docker compose down -v && docker compose up -d` để nạp lại dữ liệu seed mới nhất.
+> Kiểm tra hàm băm/xác thực mật khẩu và thử kiểm tra đăng nhập tài khoản mẫu (trong `backend/`):
+> ```bash
+> npm run test:password
+> npm run verify:seed-login
+> ```
+
 ## API mẫu
 | Method | Endpoint | Mô tả |
 |---|---|---|
