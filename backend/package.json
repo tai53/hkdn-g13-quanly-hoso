@@ -9,6 +9,8 @@
     "dev": "nest start --watch",
     "typecheck": "tsc --noEmit",
     "test:password": "npm run build && node --test dist/modules/users/password.util.test.js",
+    "test:users": "npm run build && node --test dist/modules/users/users.service.test.js",
+    "test:users:integration": "npm run build && node --test dist/modules/users/users.auth-integration.test.js",
     "verify:seed-login": "npm run build && node dist/modules/users/verify-seed-login.js"
   },
   "dependencies": {
