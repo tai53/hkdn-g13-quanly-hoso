@@ -7,13 +7,16 @@
     "build": "nest build",
     "start": "node dist/main.js",
     "dev": "nest start --watch",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:password": "npm run build && node --test dist/modules/users/password.util.test.js",
+    "verify:seed-login": "npm run build && node dist/modules/users/verify-seed-login.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.11",
     "@nestjs/core": "^11.2.11",
     "@nestjs/platform-express": "^11.2.11",
     "@nestjs/swagger": "^11.4.8",
+    "bcryptjs": "^3.0.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "dotenv": "^16.4.5",
