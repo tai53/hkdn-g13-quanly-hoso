@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
-import { CreateVuViecDto } from './dto/create-vu-viec.dto';
+import { CreateCaseDto } from './dto/create-case.dto';
 import {
   Attachment,
   CaseActivity,
@@ -9,12 +9,12 @@ import {
   CaseSummary,
   Subject,
   Vehicle,
-} from './vu-viec.types';
+} from './cases.types';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Injectable()
-export class VuViecService {
+export class CasesService {
   constructor(private readonly db: DatabaseService) {}
 
   findAll(): Promise<CaseSummary[]> {
@@ -78,7 +78,7 @@ export class VuViecService {
          FROM vehicles v
          JOIN case_vehicles cv ON v.id = cv.vehicle_id
          WHERE cv.case_id = $1
-         ORDER BY cv.created_at DESC`,
+         ORDER BY v.created_at DESC`,
         [caseItem.id],
       ),
     ]);
@@ -92,24 +92,36 @@ export class VuViecService {
     };
   }
 
-  async create(dto: CreateVuViecDto): Promise<CaseRecord> {
+  async create(dto: CreateCaseDto): Promise<CaseRecord> {
     const title = (dto.title ?? dto.tieu_de ?? '').trim();
     if (!title) {
       throw new BadRequestException('Tiêu đề hồ sơ (title) là bắt buộc');
     }
 
-    const rows = await this.db.query<CaseRecord>(
-      `INSERT INTO cases (title, occurred_at, location, summary, assignee_id)
-       VALUES ($1, $2::timestamptz, $3, $4, $5::uuid)
-       RETURNING *`,
-      [
-        title,
-        dto.occurred_at ?? dto.ngay_tiep_nhan ?? null,
-        dto.location ?? null,
-        dto.summary ?? dto.mo_ta ?? null,
-        dto.assignee_id ?? null,
-      ],
-    );
-    return rows[0];
+    return this.db.transaction(async (tx) => {
+      if (dto.assignee_id) {
+        const assignees = await tx.query<{ id: string }>(
+          'SELECT id FROM users WHERE id = $1::uuid FOR KEY SHARE',
+          [dto.assignee_id],
+        );
+        if (!assignees.length) {
+          throw new BadRequestException('assignee_id không tồn tại');
+        }
+      }
+
+      const rows = await tx.query<CaseRecord>(
+        `INSERT INTO cases (title, occurred_at, location, summary, assignee_id)
+         VALUES ($1, $2::timestamptz, $3, $4, $5::uuid)
+         RETURNING *`,
+        [
+          title,
+          dto.occurred_at ?? dto.ngay_tiep_nhan ?? null,
+          dto.location ?? null,
+          dto.summary ?? dto.mo_ta ?? null,
+          dto.assignee_id ?? null,
+        ],
+      );
+      return rows[0];
+    });
   }
 }

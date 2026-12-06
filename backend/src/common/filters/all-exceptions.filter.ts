@@ -10,6 +10,7 @@ interface PgError {
  * Chuẩn hóa mọi lỗi trả về client thành dạng { message: string, ... }.
  * - Lỗi HTTP do code chủ động ném (NotFoundException, BadRequestException...): giữ nguyên mã lỗi.
  * - Lỗi trùng dữ liệu của PostgreSQL (23505): trả 409.
+ * - Lỗi khóa ngoại (23503): trả 400.
  * - Lỗi khác: ghi log và trả 500.
  */
 @Catch()
@@ -35,6 +36,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const pgErr = exception as PgError;
     if (pgErr?.code === '23505') {
       res.status(HttpStatus.CONFLICT).json({ message: 'Dữ liệu đã tồn tại', detail: pgErr.detail });
+      return;
+    }
+
+    if (pgErr?.code === '23503') {
+      res.status(HttpStatus.BAD_REQUEST).json({ message: 'Dữ liệu tham chiếu không tồn tại hoặc đang được sử dụng' });
       return;
     }
 

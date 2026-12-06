@@ -243,5 +243,5 @@ Mũi tên `A -> B` nghĩa là `A` được phép import `B` trong NestJS.
   phụ thuộc có thể loại bỏ.
 
 Đây là sơ đồ mục tiêu. Hiện `AppModule` chỉ đăng ký `DatabaseModule`,
-`HealthModule` và `VuViecModule`; cần cập nhật imports/exports khi các module
+`HealthModule` và `CasesModule`; cần cập nhật imports/exports khi các module
 mới được triển khai.

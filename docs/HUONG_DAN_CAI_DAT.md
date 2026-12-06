@@ -296,12 +296,12 @@ Mở http://localhost:5173.
    ```json
    { "status": "ok", "database": "connected", "dbTime": "..." }
    ```
-2. Mở http://localhost:5000/api/vu-viec. Phải thấy 2 vụ việc mẫu `VV-2026-001` và `VV-2026-002`.
-3. Mở http://localhost:5000/api/docs. Trang Swagger liệt kê các API `health` và `vu-viec`, bấm **Try it out** để gọi thử.
+2. Mở http://localhost:5000/api/cases. Phải thấy 2 hồ sơ vụ việc mẫu.
+3. Mở http://localhost:5000/api/docs. Trang Swagger liệt kê các API `health` và `cases`, bấm **Try it out** để gọi thử.
 4. Mở http://localhost:5173. Góc phải phía trên có nhãn xanh `API: ok · DB: connected` và bảng **Danh sách vụ việc** có 2 dòng.
 5. (Tùy chọn) Thử tạo vụ việc mới bằng API:
    ```bash
-   curl -X POST http://localhost:5000/api/vu-viec -H "Content-Type: application/json" -d "{\"ma_vu_viec\":\"VV-TEST-01\",\"tieu_de\":\"Vụ việc thử\"}"
+   curl -X POST http://localhost:5000/api/cases -H "Content-Type: application/json" -d "{\"title\":\"Vụ việc thử\"}"
    ```
 6. (Tùy chọn) Truy cập database bằng dòng lệnh:
    ```bash
@@ -317,7 +317,7 @@ Mở http://localhost:5173.
 
 ![Kết nối database thành công](images/1-ket-noi-database.png)
 
-**Backend chạy được:** `/api/health` trả `200` với `"database":"connected"`, `/api/vu-viec` trả dữ liệu, các route `health` và `vu-viec` được NestJS map đầy đủ, frontend được phép gọi API (CORS).
+**Backend chạy được:** `/api/health` trả `200` với `"database":"connected"`, `/api/cases` trả dữ liệu, các route `health` và `cases` được NestJS map đầy đủ, frontend được phép gọi API (CORS).
 
 ![Backend API chạy được](images/2-backend-api.png)
 
@@ -325,7 +325,7 @@ Mở http://localhost:5173.
 
 ![Frontend chạy được](images/3-frontend.png)
 
-**Tài liệu API (Swagger) chạy được:** http://localhost:5000/api/docs hiện trang Swagger OAS 3.0, liệt kê nhóm `health` (`GET /api/health`) và nhóm `vu-viec` (`GET /api/vu-viec`, `POST /api/vu-viec`, `GET /api/vu-viec/{id}`) kèm schema `CreateVuViecDto`. Bấm **Try it out** để gọi thử trực tiếp.
+**Tài liệu API (Swagger) chạy được:** http://localhost:5000/api/docs hiện trang Swagger OAS 3.0, liệt kê nhóm `health` (`GET /api/health`) và nhóm `cases` (`GET /api/cases`, `POST /api/cases`, `GET /api/cases/{id}`) kèm schema `CreateCaseDto`. Bấm **Try it out** để gọi thử trực tiếp.
 
 ![Tài liệu API Swagger](images/4-swagger.png)
 
