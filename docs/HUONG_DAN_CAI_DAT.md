@@ -126,6 +126,7 @@ Mở file `.env` bằng VS Code và sửa:
 |---|---|---|
 | `DB_PASSWORD` | **Nên sửa** | Mật khẩu tự đặt cho PostgreSQL trên máy bạn |
 | `PGADMIN_PASSWORD` | **Nên sửa** | Mật khẩu tự đặt để đăng nhập pgAdmin |
+| `JWT_SECRET` | **Nên sửa** | Chuỗi ngẫu nhiên dài ít nhất 32 ký tự. Tạo nhanh: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
 | `DB_PORT` | Chỉ khi trùng cổng | Đổi thành `5433` nếu máy đã cài sẵn PostgreSQL |
 | `BACKEND_PORT`, `FRONTEND_PORT` | Chỉ khi trùng cổng | Cổng mở ra máy khi chạy bằng Docker |
 | Các biến còn lại | Không | Giữ nguyên giá trị mẫu |
@@ -147,6 +148,8 @@ Mở file `.env` bằng VS Code và sửa:
 | `NODE_ENV` | `development` | ✔ | ✔ | Môi trường chạy backend |
 | `PORT` | `5000` | Bỏ qua | ✔ | Cổng backend khi chạy trên máy |
 | `CORS_ORIGIN` | `http://localhost:5173` | Bỏ qua (tự đặt theo `FRONTEND_PORT`) | ✔ | Frontend nào được phép gọi API |
+| `JWT_SECRET` | `doi_chuoi_bi_mat_nay_...` | ✔ | ✔ | Khóa bí mật ký token đăng nhập (bạn tự đặt, ít nhất 32 ký tự) |
+| `JWT_EXPIRES_IN` | `8h` | ✔ | ✔ | Thời hạn token: số giây (`3600`) hoặc số + `s`/`m`/`h`/`d` (`30m`, `8h`, `7d`) |
 | `VITE_API_URL` | `http://localhost:5000/api` | Bỏ qua (tự đặt theo `BACKEND_PORT`) | ✔ | Địa chỉ API mà giao diện gọi tới, cổng phải trùng `PORT` |
 | `BACKEND_PORT` | `5000` | ✔ | Bỏ qua | Cổng backend mở ra máy host |
 | `FRONTEND_PORT` | `5173` | ✔ | Bỏ qua (luôn là `5173`) | Cổng giao diện web mở ra máy host |
