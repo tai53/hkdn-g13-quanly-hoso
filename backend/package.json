@@ -11,11 +11,13 @@
     "test:password": "npm run build && node --test dist/modules/users/password.util.test.js",
     "test:users": "npm run build && node --test dist/modules/users/users.service.test.js",
     "test:users:integration": "npm run build && node --test dist/modules/users/users.auth-integration.test.js",
-    "verify:seed-login": "npm run build && node dist/modules/users/verify-seed-login.js"
+    "verify:seed-login": "npm run build && node dist/modules/users/verify-seed-login.js",
+    "test:auth": "npm run build && node --test dist/modules/auth/jwt-auth.guard.test.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.11",
     "@nestjs/core": "^11.2.11",
+    "@nestjs/jwt": "^11.0.2",
     "@nestjs/platform-express": "^11.2.11",
     "@nestjs/swagger": "^11.4.8",
     "bcryptjs": "^3.0.3",

@@ -1,9 +1,10 @@
-import { createParamDecorator, CustomDecorator, SetMetadata } from '@nestjs/common';
+import { createParamDecorator, CustomDecorator, ExecutionContext, SetMetadata } from '@nestjs/common';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { PermissionCode } from '../../common/types/permission-code.type';
+import { AuthenticatedRequest } from './auth.types';
 
-const PERMISSIONS_KEY = 'permissions';
-const IS_PUBLIC_KEY = 'isPublic';
+export const PERMISSIONS_KEY = 'permissions';
+export const IS_PUBLIC_KEY = 'isPublic';
 
 const STUB_CURRENT_USER: CurrentUserContext = {
   id: '33333333-3333-3333-3333-333333333301',
@@ -14,9 +15,16 @@ const STUB_CURRENT_USER: CurrentUserContext = {
   permissions: ['CASE_CREATE', 'CASE_VIEW'],
 };
 
+/**
+ * Lấy người dùng đã xác thực do JwtAuthGuard gắn vào request.user.
+ * Route chưa gắn Guard thì tạm trả user cứng (STUB) để các module đang phát triển vẫn chạy được.
+ */
 export const CurrentUser = createParamDecorator(
-  (): CurrentUserContext => {
-    // TODO(STUB): G13-052 bỏ user cứng khi bật Guard
+  (_data: unknown, ctx: ExecutionContext): CurrentUserContext => {
+    const request = ctx.switchToHttp().getRequest<AuthenticatedRequest>();
+    if (request.user) {
+      return request.user;
+    }
     return { ...STUB_CURRENT_USER, permissions: [...STUB_CURRENT_USER.permissions] };
   },
 );

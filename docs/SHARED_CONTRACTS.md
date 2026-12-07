@@ -188,6 +188,22 @@ declare function Public(): CustomDecorator<string>;
 chưa xác thực và `403` khi không đủ quyền. `@Public()` bỏ qua yêu cầu xác thực
 cho route được đánh dấu; không tự cấp quyền cho route khác.
 
+**Guard (`JwtAuthGuard`, `modules/auth/jwt-auth.guard.ts`)** — đọc header
+`Authorization: Bearer <token>`, xác minh token bằng `JWT_SECRET` (HS256), tải
+lại tài khoản bằng `UsersService.findById(payload.sub)` rồi kiểm tra:
+
+| Trường hợp | Kết quả |
+|---|---|
+| Thiếu token / sai định dạng / token sai chữ ký / token hết hạn | `401` |
+| Tài khoản không còn tồn tại hoặc `is_active = false` | `401` |
+| Thiếu ít nhất một mã quyền trong `@RequirePermissions(...)` | `403` |
+| Hợp lệ | Gắn `CurrentUserContext` vào `request.user` |
+
+Payload token: `{ sub: <users.id>, username }`; quyền luôn lấy mới từ DB, không
+lưu trong token. Guard **chưa** đăng ký toàn cục: module muốn dùng thì import
+`AuthModule` và gắn `@UseGuards(JwtAuthGuard)` lên controller hoặc route.
+Route chưa gắn Guard thì `@CurrentUser()` tạm trả user cứng (STUB).
+
 ## 3. Mã quyền chuẩn (Permission Codes)
 
 Các mã dưới đây lấy nguyên văn từ seed của bảng `permissions`; giữ nguyên
