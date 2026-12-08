@@ -3,7 +3,7 @@ import { Alert, Card, Table, Tag } from 'antd';
 import type { TableColumnsType } from 'antd';
 import dayjs from 'dayjs';
 import { getErrorMessage } from '../api/client';
-import { getVuViecList } from '../api/cases.api';
+import { getCases } from '../api/cases.api';
 import type { TrangThaiVuViec, VuViecTomTat } from '../types/cases';
 
 const TRANG_THAI: Record<TrangThaiVuViec, { label: string; color: string }> = {
@@ -35,7 +35,7 @@ export default function VuViecPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    getVuViecList()
+    getCases()
       .then(setItems)
       .catch((e: unknown) => setError(getErrorMessage(e)))
       .finally(() => setLoading(false));

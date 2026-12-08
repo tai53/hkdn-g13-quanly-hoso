@@ -6,6 +6,6 @@ export const getHealth = () =>
   api
     .get<HealthResponse>('/health', { validateStatus: (s) => s === 200 || s === 503 })
     .then((r) => r.data);
-export const getVuViecList = () => api.get<VuViecTomTat[]>('/cases').then((r) => r.data);
-export const getVuViec = (id: string) => api.get<VuViecChiTiet>(`/cases/${id}`).then((r) => r.data);
-export const createVuViec = (data: CreateVuViecInput) => api.post<VuViec>('/cases', data).then((r) => r.data);
+export const getCases = () => api.get<VuViecTomTat[]>('/cases').then((r) => r.data);
+export const getCaseById = (id: string) => api.get<VuViecChiTiet>(`/cases/${id}`).then((r) => r.data);
+export const createCase = (data: CreateVuViecInput) => api.post<VuViec>('/cases', data).then((r) => r.data);

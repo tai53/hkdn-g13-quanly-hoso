@@ -93,7 +93,7 @@ export class CasesService {
   }
 
   async create(dto: CreateCaseDto): Promise<CaseRecord> {
-    const title = (dto.title ?? dto.tieu_de ?? '').trim();
+    const title = dto.title.trim();
     if (!title) {
       throw new BadRequestException('Tiêu đề hồ sơ (title) là bắt buộc');
     }
@@ -115,9 +115,9 @@ export class CasesService {
          RETURNING *`,
         [
           title,
-          dto.occurred_at ?? dto.ngay_tiep_nhan ?? null,
+          dto.occurred_at ?? null,
           dto.location ?? null,
-          dto.summary ?? dto.mo_ta ?? null,
+          dto.summary ?? null,
           dto.assignee_id ?? null,
         ],
       );

@@ -6,7 +6,6 @@ import {
   IsString,
   Matches,
   MaxLength,
-  ValidateIf,
 } from 'class-validator';
 
 export class CreateCaseDto {
@@ -14,8 +13,7 @@ export class CreateCaseDto {
   @MaxLength(255, { message: 'title tối đa 255 ký tự' })
   @IsString({ message: 'title phải là chuỗi' })
   @IsNotEmpty({ message: 'title là bắt buộc' })
-  @ValidateIf((o) => !o.tieu_de)
-  title?: string;
+  title!: string;
 
   @ApiPropertyOptional({ example: '2026-11-24T09:00:00+07:00' })
   @IsDateString({}, { message: 'occurred_at phải đúng định dạng ISO 8601' })
@@ -39,21 +37,4 @@ export class CreateCaseDto {
   })
   @IsOptional()
   assignee_id?: string;
-
-  // --- Trường tùy chọn giữ tương thích ngược với giao diện mẫu cũ ---
-  @ApiPropertyOptional()
-  @MaxLength(255)
-  @IsString()
-  @IsOptional()
-  tieu_de?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  mo_ta?: string;
-
-  @ApiPropertyOptional()
-  @IsDateString()
-  @IsOptional()
-  ngay_tiep_nhan?: string;
 }
