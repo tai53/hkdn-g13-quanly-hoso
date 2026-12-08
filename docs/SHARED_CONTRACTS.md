@@ -57,8 +57,8 @@ khớp hoàn toàn quy ước này.
 
 Kiểu TypeScript dưới đây dùng tên cột theo schema hiện tại. PostgreSQL `UUID`
 được biểu diễn bằng `string`; `TIMESTAMPTZ` là `Date` trong bản ghi backend
-và được JSON serialize thành chuỗi ISO 8601. Các kiểu kết quả trong mục này
-là hợp đồng mục tiêu, chưa có implementation tương ứng trong repo.
+và được JSON serialize thành chuỗi ISO 8601. Các kiểu kết quả dưới đây là hợp
+đồng giữa các module; phần nào đã có implementation được ghi cụ thể bên dưới.
 
 ### 2.1 `users` cung cấp cho `auth`
 
@@ -113,6 +113,21 @@ Cả hai hàm lấy `role_code` từ `roles.code` và danh sách `permissions` b
 JOIN `roles` → `role_permissions` → `permissions`; module `auth` dùng trực
 tiếp dữ liệu này, không tự viết lại truy vấn JOIN. Khi vai trò chưa được gán
 quyền, `permissions` trả về mảng rỗng (`[]`), không phải `null`.
+
+### API đọc tài khoản và vai trò
+
+Các endpoint dưới đây được bảo vệ bằng `JwtAuthGuard` và quyền
+`USER_ROLE_MANAGE`:
+
+| Endpoint | Kết quả |
+|---|---|
+| `GET /api/users` | `PageResponse<UserRecord>`; hỗ trợ `page`, `limit`, `search` hoặc `q`, `role_id` hoặc `role_code`, và `is_active=true|false` |
+| `GET /api/users/:id` | `UserRecord`; UUID sai định dạng trả `400`, không tìm thấy trả `404` |
+| `GET /api/roles` | Danh sách vai trò (`id`, `code`, `name`, `description`, `permissions`) |
+
+Danh sách tài khoản dùng mặc định `page = 1`, `limit = 10`; `limit` tối đa
+100. `UserRecord` không chứa `password_hash`. `permissions` luôn là mảng,
+kể cả khi vai trò chưa được gán quyền.
 
 ### 2.2 `audit-logs` cung cấp cho `users`, `auth`, `cases`
 
@@ -233,19 +248,24 @@ tên hoặc suy diễn thêm permission code nếu chưa cập nhật seed/schem
 
 ```text
 AppModule
-├── UsersModule ───────────────> AuditLogsModule
-├── AuthModule ──> UsersModule
+├── UsersModule ───────────────> AuthModule
+│       ├─────────────────────> UsersCoreModule
+│       └─────────────────────> AuditLogsModule
+├── AuthModule ──> UsersCoreModule
 │       └─────────────────────> AuditLogsModule
 └── CasesModule ─> UsersModule
         └─────────────────────> AuditLogsModule
 
-UsersModule, AuthModule, CasesModule, AuditLogsModule
+UsersCoreModule, UsersModule, AuthModule, CasesModule, AuditLogsModule
         └─────────────────────> DatabaseModule
 ```
 
 Mũi tên `A -> B` nghĩa là `A` được phép import `B` trong NestJS.
 
-- `AuthModule` import `UsersModule` để gọi hai hàm tra cứu người dùng; import
+- `UsersCoreModule` cung cấp `UsersService` cho `UsersModule` và `AuthModule`.
+  Tách module lõi này để `UsersModule` có thể dùng `JwtAuthGuard` từ
+  `AuthModule` mà không tạo circular dependency.
+- `AuthModule` import `UsersCoreModule` để guard tra cứu người dùng; import
   `AuditLogsModule` để ghi `LOGIN`/`LOGOUT`.
 - `UsersModule` và `CasesModule` có thể import `AuditLogsModule` để ghi hoạt
   động của mình. `CasesModule` có thể import `UsersModule` nếu cần tra cứu
@@ -253,11 +273,11 @@ Mũi tên `A -> B` nghĩa là `A` được phép import `B` trong NestJS.
   buộc phải import module.
 - `AuditLogsModule` chỉ phụ thuộc `DatabaseModule`; không import `UsersModule`,
   `AuthModule` hay `CasesModule`. Nó nhận ID/username qua `AuditLogInput`.
-- Không để `UsersModule` import `AuthModule`, hoặc `AuditLogsModule` import
-  ngược lại các module gọi nó. Các module nghiệp vụ cùng được khai báo ở
-  `AppModule`; tránh kết nối vòng và không dùng `forwardRef()` để che vòng
-  phụ thuộc có thể loại bỏ.
+- `AuthModule` không import ngược `UsersModule`; `AuditLogsModule` không import
+  các module gọi nó. Các module nghiệp vụ cùng được khai báo ở `AppModule`;
+  tránh kết nối vòng và không dùng `forwardRef()` để che vòng phụ thuộc có thể
+  loại bỏ.
 
-Đây là sơ đồ mục tiêu. Hiện `AppModule` chỉ đăng ký `DatabaseModule`,
-`HealthModule` và `VuViecModule`; cần cập nhật imports/exports khi các module
-mới được triển khai.
+`UsersModule`, `AuthModule`, `AuditLogsModule` và `UsersCoreModule` đã được
+đăng ký trong module graph khởi tạo từ `AppModule`. Các module mới cần cập nhật
+imports/exports theo hướng phụ thuộc trên.
