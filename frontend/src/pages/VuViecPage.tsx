@@ -3,30 +3,29 @@ import { Alert, Card, Table, Tag } from 'antd';
 import type { TableColumnsType } from 'antd';
 import dayjs from 'dayjs';
 import { getErrorMessage } from '../api/client';
-import { getVuViecList } from '../api/vuViec.api';
-import type { TrangThaiVuViec, VuViecTomTat } from '../types/vu-viec';
+import { getCases } from '../api/cases.api';
+import type { TrangThaiVuViec, VuViecTomTat } from '../types/cases';
 
 const TRANG_THAI: Record<TrangThaiVuViec, { label: string; color: string }> = {
-  moi: { label: 'Mới', color: 'blue' },
-  dang_xu_ly: { label: 'Đang xử lý', color: 'gold' },
-  hoan_thanh: { label: 'Hoàn thành', color: 'green' },
-  huy: { label: 'Hủy', color: 'default' },
+  RECEIVED: { label: 'Mới tiếp nhận', color: 'blue' },
+  IN_PROGRESS: { label: 'Đang xử lý', color: 'gold' },
+  COMPLETED: { label: 'Hoàn thành', color: 'green' },
 };
 
 const columns: TableColumnsType<VuViecTomTat> = [
-  { title: 'Mã', dataIndex: 'ma_vu_viec', width: 140 },
-  { title: 'Tiêu đề', dataIndex: 'tieu_de' },
+  { title: 'Mã', dataIndex: 'code', width: 140 },
+  { title: 'Tiêu đề', dataIndex: 'title' },
   {
     title: 'Trạng thái',
-    dataIndex: 'trang_thai',
+    dataIndex: 'status',
     width: 140,
     render: (v: TrangThaiVuViec) => <Tag color={TRANG_THAI[v].color}>{TRANG_THAI[v].label}</Tag>,
   },
   {
     title: 'Ngày tiếp nhận',
-    dataIndex: 'ngay_tiep_nhan',
+    dataIndex: 'occurred_at',
     width: 150,
-    render: (v: string) => dayjs(v).format('DD/MM/YYYY'),
+    render: (v: string | null) => (v ? dayjs(v).format('DD/MM/YYYY') : '—'),
   },
 ];
 
@@ -36,7 +35,7 @@ export default function VuViecPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    getVuViecList()
+    getCases()
       .then(setItems)
       .catch((e: unknown) => setError(getErrorMessage(e)))
       .finally(() => setLoading(false));
