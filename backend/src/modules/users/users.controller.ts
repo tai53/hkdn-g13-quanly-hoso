@@ -3,9 +3,11 @@ import { ApiBearerAuth, ApiParam, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { AuditAction } from '../audit-logs/audit-logs.types';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UsersService } from './users.service';
 import { UserRecord } from './users.types';
@@ -29,15 +31,26 @@ export class UsersController {
     @Req() req: Request,
   ): Promise<UserRecord> {
     const created = await this.usersService.create(dto);
-    await this.auditLogsService.log({
-      user_id: actor.id,
-      username: actor.username,
-      case_id: null,
-      action: 'CREATE',
-      result: 'SUCCESS',
-      ip_address: req?.ip ?? null,
-    });
+    await this.logUserAction('CREATE', actor, req);
     return created;
+  }
+
+  // PATCH /api/users/:id/status
+  @Patch(':id/status')
+  @ApiParam({
+    name: 'id',
+    example: '33333333-3333-3333-3333-333333333301',
+    description: 'UUID của tài khoản người dùng',
+  })
+  async updateStatus(
+    @Param('id') id: string,
+    @Body() dto: UpdateUserStatusDto,
+    @CurrentUser() actor: CurrentUserContext,
+    @Req() req: Request,
+  ): Promise<UserRecord> {
+    const updated = await this.usersService.updateStatus(id, dto.is_active);
+    await this.logUserAction(dto.is_active ? 'UPDATE' : 'DEACTIVATE', actor, req);
+    return updated;
   }
 
   // PATCH /api/users/:id
@@ -54,14 +67,18 @@ export class UsersController {
     @Req() req: Request,
   ): Promise<UserRecord> {
     const updated = await this.usersService.update(id, dto);
-    await this.auditLogsService.log({
+    await this.logUserAction(dto.is_active === false ? 'DEACTIVATE' : 'UPDATE', actor, req);
+    return updated;
+  }
+
+  private logUserAction(action: AuditAction, actor: CurrentUserContext, req?: Request): Promise<void> {
+    return this.auditLogsService.log({
       user_id: actor.id,
       username: actor.username,
       case_id: null,
-      action: dto.is_active === false ? 'DEACTIVATE' : 'UPDATE',
+      action,
       result: 'SUCCESS',
       ip_address: req?.ip ?? null,
     });
-    return updated;
   }
 }

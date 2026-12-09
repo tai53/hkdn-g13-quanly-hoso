@@ -2,13 +2,14 @@ import 'reflect-metadata';
 import * as assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
+import { NestFactory, Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { AddressInfo } from 'node:net';
 import { AppModule } from '../../app.module';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
 import { DatabaseService } from '../../database/database.service';
 import { AuthModule } from '../auth/auth.module';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { verifyPassword } from './password.util';
 import { UsersService } from './users.service';
 
@@ -265,6 +266,159 @@ describe('UsersService <-> AuthModule & Users HTTP API (PostgreSQL integration)'
         ['33333333-3333-3333-3333-333333333304', testStartedAt],
       );
       await db.query(`DELETE FROM users WHERE username IN ($1, $2)`, [tempUsername, renamedUsername]);
+    }
+  });
+
+  it('PATCH /api/users/:id/status: vô hiệu hóa, kích hoạt lại, ghi audit log và chặn tài khoản bị khóa đăng nhập', async () => {
+    const tempUsername = 'test_g13_058_status';
+    const testStartedAt = new Date();
+    const adminId = '33333333-3333-3333-3333-333333333304';
+
+    const adminToken = await jwtService.signAsync({
+      sub: adminId,
+      username: 'admin',
+      roleCode: 'SYSTEM_ADMIN',
+    });
+    const nonAdminToken = await jwtService.signAsync({
+      sub: '33333333-3333-3333-3333-333333333301',
+      username: 'tiepnhan01',
+      roleCode: 'INTAKE_OFFICER',
+    });
+
+    await db.query(`DELETE FROM users WHERE username = $1`, [tempUsername]);
+
+    try {
+      // 1. Tạo tài khoản mới -> audit log CREATE
+      const createRes = await fetch(`${baseUrl}/users`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          username: tempUsername,
+          password: 'Password@123',
+          full_name: 'Tài khoản G13-058',
+          role_id: '11111111-1111-1111-1111-111111111101',
+        }),
+      });
+      assert.equal(createRes.status, 201);
+      const created = (await createRes.json()) as { id: string; is_active: boolean };
+      assert.equal(created.is_active, true);
+
+      const userToken = await jwtService.signAsync({
+        sub: created.id,
+        username: tempUsername,
+        roleCode: 'INTAKE_OFFICER',
+      });
+      const guard = new JwtAuthGuard(app.get(Reflector), jwtService, usersServiceFromAuth);
+      const makeCtx = (token: string) =>
+        ({
+          getHandler: () => UsersService,
+          getClass: () => UsersService,
+          switchToHttp: () => ({
+            getRequest: () => ({ headers: { authorization: `Bearer ${token}` } }),
+          }),
+        }) as unknown as Parameters<JwtAuthGuard['canActivate']>[0];
+
+      // Khi đang active: Guard cho qua và findByUsername trả is_active = true
+      assert.equal(await guard.canActivate(makeCtx(userToken)), true);
+
+      // 2. Tài khoản thường không được gọi PATCH /users/:id/status -> 403; thiếu token -> 401
+      const unauthStatusRes = await fetch(`${baseUrl}/users/${created.id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_active: false }),
+      });
+      assert.equal(unauthStatusRes.status, 401);
+
+      const forbiddenStatusRes = await fetch(`${baseUrl}/users/${created.id}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${nonAdminToken}`,
+        },
+        body: JSON.stringify({ is_active: false }),
+      });
+      assert.equal(forbiddenStatusRes.status, 403);
+
+      // 3. Validate đầu vào sai -> 400; ID không tồn tại -> 404
+      const invalidBodyRes = await fetch(`${baseUrl}/users/${created.id}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ is_active: 'false' }),
+      });
+      assert.equal(invalidBodyRes.status, 400);
+
+      const notFoundStatusRes = await fetch(`${baseUrl}/users/33333333-3333-3333-3333-333333333399/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ is_active: false }),
+      });
+      assert.equal(notFoundStatusRes.status, 404);
+
+      // 4. Admin vô hiệu hóa tài khoản -> 200, is_active = false, ghi audit DEACTIVATE
+      const deactivateRes = await fetch(`${baseUrl}/users/${created.id}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ is_active: false }),
+      });
+      assert.equal(deactivateRes.status, 200);
+      const deactivated = (await deactivateRes.json()) as Record<string, unknown>;
+      assert.equal(deactivated.is_active, false);
+      assert.equal('password_hash' in deactivated, false);
+
+      // Tài khoản bị vô hiệu hóa: findByUsername trả is_active = false và JwtAuthGuard chặn với 401
+      const disabledLookup = await usersServiceFromAuth.findByUsername(tempUsername);
+      assert.equal(disabledLookup?.is_active, false);
+      await assert.rejects(() => guard.canActivate(makeCtx(userToken)), /Tài khoản đã bị khóa/);
+
+      // 5. Admin kích hoạt lại tài khoản -> 200, is_active = true, ghi audit UPDATE
+      const reactivateRes = await fetch(`${baseUrl}/users/${created.id}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ is_active: true }),
+      });
+      assert.equal(reactivateRes.status, 200);
+      const reactivated = (await reactivateRes.json()) as Record<string, unknown>;
+      assert.equal(reactivated.is_active, true);
+
+      // Tài khoản kích hoạt lại dùng bình thường trở lại
+      const enabledLookup = await usersServiceFromAuth.findByUsername(tempUsername);
+      assert.equal(enabledLookup?.is_active, true);
+      assert.equal(await guard.canActivate(makeCtx(userToken)), true);
+
+      // 6. Kiểm tra audit_logs đã ghi đủ CREATE, DEACTIVATE, UPDATE theo thứ tự
+      const logs = await db.query<{ action: string; result: string }>(
+        `SELECT action, result
+         FROM audit_logs
+         WHERE user_id = $1::uuid AND created_at >= $2
+         ORDER BY created_at ASC`,
+        [adminId, testStartedAt],
+      );
+      assert.deepEqual(
+        logs.map((row) => `${row.action}:${row.result}`),
+        ['CREATE:SUCCESS', 'DEACTIVATE:SUCCESS', 'UPDATE:SUCCESS'],
+      );
+    } finally {
+      await db.query(
+        `DELETE FROM audit_logs
+         WHERE user_id = $1::uuid AND action IN ('CREATE', 'UPDATE', 'DEACTIVATE') AND created_at >= $2`,
+        [adminId, testStartedAt],
+      );
+      await db.query(`DELETE FROM users WHERE username = $1`, [tempUsername]);
     }
   });
 });
