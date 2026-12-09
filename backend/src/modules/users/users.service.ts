@@ -136,6 +136,13 @@ export class UsersService {
   }
 
   /**
+   * Vô hiệu hóa hoặc kích hoạt lại tài khoản theo UUID.
+   */
+  updateStatus(id: string, isActive: boolean): Promise<UserRecord> {
+    return this.update(id, { is_active: isActive });
+  }
+
+  /**
    * Tìm tài khoản theo username kèm vai trò và danh sách quyền.
    * Trả về cả password_hash để module Auth kiểm tra mật khẩu (không đưa ra response/log).
    */

@@ -58,6 +58,9 @@ describe('UsersController & UsersService create/update (unit)', () => {
       async update(_id: string, dto: { is_active?: boolean }) {
         return { ...sampleUser, is_active: dto.is_active ?? sampleUser.is_active };
       },
+      async updateStatus(_id: string, isActive: boolean) {
+        return { ...sampleUser, is_active: isActive };
+      },
     } as unknown as UsersService;
     const auditLogsService = {
       async log(input: AuditLogInput) {
@@ -82,10 +85,12 @@ describe('UsersController & UsersService create/update (unit)', () => {
 
     await controller.update(sampleUser.id, { full_name: 'Tên Mới' }, ADMIN_ACTOR, req);
     await controller.update(sampleUser.id, { is_active: false }, ADMIN_ACTOR, req);
+    await controller.updateStatus(sampleUser.id, { is_active: false }, ADMIN_ACTOR, req);
+    await controller.updateStatus(sampleUser.id, { is_active: true }, ADMIN_ACTOR, req);
 
     assert.deepEqual(
       logged.map((entry) => entry.action),
-      ['CREATE', 'UPDATE', 'DEACTIVATE'],
+      ['CREATE', 'UPDATE', 'DEACTIVATE', 'DEACTIVATE', 'UPDATE'],
     );
   });
 
