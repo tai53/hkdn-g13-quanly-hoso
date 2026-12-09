@@ -1,10 +1,17 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { QueryResultRow } from 'pg';
 import { PermissionCode } from '../../common/types/permission-code.type';
 import { DatabaseService } from '../../database/database.service';
+import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
+import { USER_UUID_REGEX } from './dto/user-dto.shared';
+import { hashPassword } from './password.util';
 import { AuthUserRecord, UserRecord } from './users.types';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface RawUserRow extends QueryResultRow {
   id: string;
@@ -21,7 +28,112 @@ interface RawUserRow extends QueryResultRow {
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly db: DatabaseService) { }
+  constructor(private readonly db: DatabaseService) {}
+
+  /**
+   * Tạo tài khoản người dùng mới, băm mật khẩu bằng bcryptjs và trả về UserRecord (không có password_hash).
+   */
+  async create(dto: CreateUserDto): Promise<UserRecord> {
+    const username = dto.username.trim();
+    const fullName = dto.full_name.trim();
+
+    await this.assertRoleExists(dto.role_id);
+    await this.assertUsernameAvailable(username);
+
+    const passwordHash = await hashPassword(dto.password);
+    const isActive = dto.is_active ?? true;
+
+    let insertedRows: Array<{ id: string }>;
+    try {
+      insertedRows = await this.db.query<{ id: string }>(
+        `INSERT INTO users (username, password_hash, full_name, role_id, is_active)
+         VALUES ($1, $2, $3, $4::uuid, $5)
+         RETURNING id`,
+        [username, passwordHash, fullName, dto.role_id, isActive],
+      );
+    } catch (error: unknown) {
+      this.rethrowConflictIfDuplicateUsername(error);
+      throw error;
+    }
+
+    const created = await this.findById(insertedRows[0].id);
+    if (!created) {
+      throw new NotFoundException('Không tìm thấy tài khoản vừa tạo');
+    }
+    return created;
+  }
+
+  /**
+   * Cập nhật thông tin tài khoản theo UUID, hỗ trợ đổi vai trò, trạng thái, họ tên, mật khẩu hoặc username.
+   */
+  async update(id: string, dto: UpdateUserDto): Promise<UserRecord> {
+    if (typeof id !== 'string' || !USER_UUID_REGEX.test(id)) {
+      throw new BadRequestException('id phải là UUID hợp lệ');
+    }
+
+    const existing = await this.findById(id);
+    if (!existing) {
+      throw new NotFoundException('Không tìm thấy tài khoản');
+    }
+
+    const setClauses: string[] = [];
+    const params: unknown[] = [];
+    const addParam = (value: unknown): string => {
+      params.push(value);
+      return `$${params.length}`;
+    };
+
+    if (dto.username !== undefined) {
+      const nextUsername = dto.username.trim();
+      if (nextUsername !== existing.username) {
+        await this.assertUsernameAvailable(nextUsername, id);
+      }
+      setClauses.push(`username = ${addParam(nextUsername)}`);
+    }
+
+    if (dto.full_name !== undefined) {
+      setClauses.push(`full_name = ${addParam(dto.full_name.trim())}`);
+    }
+
+    if (dto.role_id !== undefined) {
+      await this.assertRoleExists(dto.role_id);
+      setClauses.push(`role_id = ${addParam(dto.role_id)}::uuid`);
+    }
+
+    if (dto.is_active !== undefined) {
+      setClauses.push(`is_active = ${addParam(dto.is_active)}`);
+    }
+
+    if (dto.password !== undefined) {
+      const passwordHash = await hashPassword(dto.password);
+      setClauses.push(`password_hash = ${addParam(passwordHash)}`);
+    }
+
+    if (setClauses.length === 0) {
+      throw new BadRequestException('Cần cung cấp ít nhất một trường để cập nhật');
+    }
+
+    setClauses.push('updated_at = NOW()');
+    const idPlaceholder = addParam(id);
+
+    try {
+      await this.db.query(
+        `UPDATE users
+         SET ${setClauses.join(', ')}
+         WHERE id = ${idPlaceholder}::uuid`,
+        params,
+      );
+    } catch (error: unknown) {
+      this.rethrowConflictIfDuplicateUsername(error);
+      throw error;
+    }
+
+    const updated = await this.findById(id);
+    if (!updated) {
+      throw new NotFoundException('Không tìm thấy tài khoản');
+    }
+    return updated;
+  }
 
   /**
    * Tìm tài khoản theo username kèm vai trò và danh sách quyền.
@@ -57,7 +169,7 @@ export class UsersService {
    * Tìm tài khoản theo UUID kèm vai trò và danh sách quyền (không trả password_hash).
    */
   async findById(id: string): Promise<UserRecord | null> {
-    if (typeof id !== 'string' || !UUID_REGEX.test(id)) {
+    if (typeof id !== 'string' || !USER_UUID_REGEX.test(id)) {
       return null;
     }
 
@@ -81,6 +193,42 @@ export class UsersService {
       created_at: row.created_at,
       updated_at: row.updated_at,
     };
+  }
+
+  private async assertRoleExists(roleId: string): Promise<void> {
+    const roles = await this.db.query<{ id: string }>(
+      `SELECT id FROM roles WHERE id = $1::uuid`,
+      [roleId],
+    );
+    if (roles.length === 0) {
+      throw new BadRequestException('Vai trò (role_id) không tồn tại');
+    }
+  }
+
+  private async assertUsernameAvailable(username: string, excludeUserId?: string): Promise<void> {
+    const rows = excludeUserId
+      ? await this.db.query<{ id: string }>(
+          `SELECT id FROM users WHERE username = $1 AND id <> $2::uuid`,
+          [username, excludeUserId],
+        )
+      : await this.db.query<{ id: string }>(
+          `SELECT id FROM users WHERE username = $1`,
+          [username],
+        );
+
+    if (rows.length > 0) {
+      throw new ConflictException('Tên đăng nhập đã tồn tại');
+    }
+  }
+
+  private rethrowConflictIfDuplicateUsername(error: unknown): void {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? (error as { code?: unknown }).code
+        : undefined;
+    if (code === '23505') {
+      throw new ConflictException('Tên đăng nhập đã tồn tại');
+    }
   }
 
   private async findOneWithPermissions(

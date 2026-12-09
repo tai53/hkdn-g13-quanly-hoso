@@ -10,6 +10,7 @@ import { JwtAuthGuard } from './jwt-auth.guard';
     UsersModule,
     AuditLogsModule,
     JwtModule.register({
+      global: true,
       secret: env.jwt.secret,
       signOptions: {
         algorithm: 'HS256',
