@@ -138,3 +138,4 @@ CREATE TABLE audit_logs (
     ip_address VARCHAR(45) NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+

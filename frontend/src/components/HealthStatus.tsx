@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Tag } from 'antd';
-import { getHealth } from '../api/vuViec.api';
+import { getHealth } from '../api/cases.api';
 
 type State = { color: string; text: string };
 

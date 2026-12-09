@@ -4,7 +4,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 import { HealthModule } from './modules/health/health.module';
 import { UsersModule } from './modules/users/users.module';
-import { VuViecModule } from './modules/vu-viec/vu-viec.module';
+import { CasesModule } from './modules/cases/cases.module';
 
 // Module gốc: khi tạo module nghiệp vụ mới, thêm vào mảng imports.
 @Module({
@@ -14,7 +14,7 @@ import { VuViecModule } from './modules/vu-viec/vu-viec.module';
     AuditLogsModule,
     UsersModule,
     AuthModule,
-    VuViecModule,
+    CasesModule,
   ],
 })
 export class AppModule {}

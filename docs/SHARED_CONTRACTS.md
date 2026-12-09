@@ -279,5 +279,6 @@ Mũi tên `A -> B` nghĩa là `A` được phép import `B` trong NestJS.
   loại bỏ.
 
 `UsersModule`, `AuthModule`, `AuditLogsModule` và `UsersCoreModule` đã được
-đăng ký trong module graph khởi tạo từ `AppModule`. Các module mới cần cập nhật
-imports/exports theo hướng phụ thuộc trên.
+đăng ký trong module graph khởi tạo từ `AppModule`; `CasesModule` cũng đã được
+đăng ký tại đây. Các module mới cần cập nhật imports/exports theo hướng phụ
+thuộc trên.

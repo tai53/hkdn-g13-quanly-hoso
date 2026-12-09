@@ -72,7 +72,7 @@ hkdn-g13-quanly-hoso/
 │       ├── common/filters/   # Xử lý lỗi chung, trả về dạng { message }
 │       └── modules/          # Mỗi nghiệp vụ một thư mục
 │           ├── health/       # GET /api/health
-│           └── vu-viec/      # Module mẫu: controller, service, dto, types
+│           └── cases/        # API hồ sơ vụ việc: controller, service, dto, types
 │
 ├── database/                 # Kết nối & khởi tạo PostgreSQL
 │   └── init/
@@ -196,14 +196,14 @@ Toàn bộ cấu hình nằm trong **một file `.env` duy nhất ở thư mục
 | Method | Endpoint | Mô tả |
 |---|---|---|
 | GET | `/api/health` | Trạng thái API và kết nối DB |
-| GET | `/api/vu-viec` | Danh sách vụ việc |
-| GET | `/api/vu-viec/:id` | Chi tiết vụ việc kèm hồ sơ |
-| POST | `/api/vu-viec` | Tạo vụ việc (`ma_vu_viec`, `tieu_de`, `mo_ta`, `ngay_tiep_nhan`) |
+| GET | `/api/cases` | Danh sách hồ sơ vụ việc |
+| GET | `/api/cases/:id` | Chi tiết hồ sơ (UUID hoặc mã hồ sơ) |
+| POST | `/api/cases` | Tạo hồ sơ (`title`, `occurred_at`, `location`, `summary`, `assignee_id`) |
 
 Xem và gọi thử toàn bộ API tại http://localhost:5000/api/docs (Swagger, tự sinh từ code).
 
 ## Thêm một module nghiệp vụ mới (Backend)
-Làm theo mẫu `backend/src/modules/vu-viec/`:
+Tham khảo cấu trúc `backend/src/modules/cases/`:
 
 | File | Vai trò |
 |---|---|
