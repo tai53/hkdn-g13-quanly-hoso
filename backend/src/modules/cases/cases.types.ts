@@ -77,7 +77,7 @@ export interface CaseDetail extends CaseRecord {
   vehicles: Vehicle[];
 }
 
-// Alias giữ tương thích với các file cũ đang import
-export type VuViec = CaseRecord;
-export type VuViecTomTat = CaseSummary;
-export type VuViecChiTiet = CaseDetail;
+/** Kết quả POST /cases: hồ sơ vừa tạo kèm diễn biến RECEIVED đầu tiên. */
+export interface CreatedCase extends CaseRecord {
+  activities: CaseActivity[];
+}

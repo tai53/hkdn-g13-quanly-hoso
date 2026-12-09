@@ -1,25 +1,25 @@
 // Frontend contract for backend/src/modules/cases/cases.types.ts.
-export type TrangThaiVuViec = 'RECEIVED' | 'IN_PROGRESS' | 'COMPLETED';
+export type CaseStatus = 'RECEIVED' | 'IN_PROGRESS' | 'COMPLETED';
 
-export interface VuViec {
+export interface CaseRecord {
   id: string;
   code: string;
   title: string;
   occurred_at: string | null;
   location: string | null;
   summary: string | null;
-  status: TrangThaiVuViec;
+  status: CaseStatus;
   assignee_id: string | null;
   created_at: string;
   updated_at: string;
 }
 
-export type VuViecTomTat = Pick<
-  VuViec,
+export type CaseSummary = Pick<
+  CaseRecord,
   'id' | 'code' | 'title' | 'occurred_at' | 'location' | 'status' | 'assignee_id' | 'created_at'
 >;
 
-export interface VuViecChiTiet extends VuViec {
+export interface CaseDetail extends CaseRecord {
   assignee_name?: string | null;
   activities: Array<Record<string, unknown>>;
   attachments: Array<Record<string, unknown>>;
@@ -27,7 +27,7 @@ export interface VuViecChiTiet extends VuViec {
   vehicles: Array<Record<string, unknown>>;
 }
 
-export interface CreateVuViecInput {
+export interface CreateCaseInput {
   title: string;
   occurred_at?: string;
   location?: string;

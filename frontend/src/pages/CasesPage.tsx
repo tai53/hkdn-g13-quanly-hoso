@@ -4,22 +4,23 @@ import type { TableColumnsType } from 'antd';
 import dayjs from 'dayjs';
 import { getErrorMessage } from '../api/client';
 import { getCases } from '../api/cases.api';
-import type { TrangThaiVuViec, VuViecTomTat } from '../types/cases';
+import { tagColors } from '../theme';
+import type { CaseStatus, CaseSummary } from '../types/cases';
 
-const TRANG_THAI: Record<TrangThaiVuViec, { label: string; color: string }> = {
-  RECEIVED: { label: 'Mới tiếp nhận', color: 'blue' },
-  IN_PROGRESS: { label: 'Đang xử lý', color: 'gold' },
-  COMPLETED: { label: 'Hoàn thành', color: 'green' },
+const STATUS_META: Record<CaseStatus, { label: string; color: string }> = {
+  RECEIVED: { label: 'Mới tiếp nhận', color: tagColors.info },
+  IN_PROGRESS: { label: 'Đang xử lý', color: tagColors.processing },
+  COMPLETED: { label: 'Hoàn thành', color: tagColors.success },
 };
 
-const columns: TableColumnsType<VuViecTomTat> = [
+const columns: TableColumnsType<CaseSummary> = [
   { title: 'Mã', dataIndex: 'code', width: 140 },
   { title: 'Tiêu đề', dataIndex: 'title' },
   {
     title: 'Trạng thái',
     dataIndex: 'status',
     width: 140,
-    render: (v: TrangThaiVuViec) => <Tag color={TRANG_THAI[v].color}>{TRANG_THAI[v].label}</Tag>,
+    render: (v: CaseStatus) => <Tag color={STATUS_META[v].color}>{STATUS_META[v].label}</Tag>,
   },
   {
     title: 'Ngày tiếp nhận',
@@ -29,8 +30,8 @@ const columns: TableColumnsType<VuViecTomTat> = [
   },
 ];
 
-export default function VuViecPage() {
-  const [items, setItems] = useState<VuViecTomTat[]>([]);
+export default function CasesPage() {
+  const [items, setItems] = useState<CaseSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -44,7 +45,7 @@ export default function VuViecPage() {
   return (
     <Card title="Danh sách vụ việc">
       {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
-      <Table<VuViecTomTat> rowKey="id" columns={columns} dataSource={items} loading={loading} pagination={false} />
+      <Table<CaseSummary> rowKey="id" columns={columns} dataSource={items} loading={loading} pagination={false} />
     </Card>
   );
 }
