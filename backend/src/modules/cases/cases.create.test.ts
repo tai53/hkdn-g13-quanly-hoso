@@ -2,7 +2,7 @@ import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { BadRequestException } from '@nestjs/common';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
-import { DatabaseService, DatabaseTransaction } from '../../database/database.service';
+import { DatabaseService, DatabaseTransaction, NamedParams } from '../../database/database.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuditLogInput } from '../audit-logs/audit-logs.types';
 import { PERMISSIONS_KEY } from '../auth/auth.decorators';
@@ -32,29 +32,30 @@ interface FakeOptions {
  * giống DatabaseService.transaction thật (lỗi trong work → rollback và ném lại lỗi).
  */
 function createFakes(opts: FakeOptions = {}) {
-  const txQueries: Array<{ sql: string; params?: unknown[] }> = [];
+  const txQueries: Array<{ sql: string; params: NamedParams }> = [];
   const txOutcome: string[] = [];
   const auditCalls: AuditLogInput[] = [];
 
   const tx = {
-    async query(sql: string, params?: unknown[]) {
+    async queryNamed(sql: string, params: NamedParams) {
       txQueries.push({ sql, params });
       if (sql.includes('FROM users')) {
-        return opts.assigneeExists === false ? [] : [{ id: params?.[0] }];
+        return opts.assigneeExists === false ? [] : [{ id: params.assignee_id }];
       }
       if (sql.includes('INSERT INTO cases')) {
         if (opts.failOn === 'case') throw Object.assign(new Error('insert case failed'), { code: '23503' });
         return [{
-          id: CASE_ID, code: 'HS-2026-0003', title: params?.[0], occurred_at: params?.[1], location: params?.[2],
-          summary: params?.[3], status: 'RECEIVED', assignee_id: params?.[4],
+          id: CASE_ID, code: 'HS-2026-0003', title: params.title, occurred_at: params.occurred_at,
+          location: params.location, summary: params.summary, status: 'RECEIVED', assignee_id: params.assignee_id,
           created_at: new Date('2026-12-09T08:00:00Z'), updated_at: new Date('2026-12-09T08:00:00Z'),
         }];
       }
       if (sql.includes('INSERT INTO case_activities')) {
         if (opts.failOn === 'activity') throw new Error('insert activity failed');
         return [{
-          id: '55555555-5555-5555-5555-555555555599', case_id: params?.[0], actor_id: params?.[1], content: params?.[2],
-          old_status: null, new_status: params?.[3], created_at: new Date('2026-12-09T08:00:00Z'),
+          id: '55555555-5555-5555-5555-555555555599', case_id: params.case_id, actor_id: params.actor_id,
+          content: params.content, old_status: null, new_status: params.new_status,
+          created_at: new Date('2026-12-09T08:00:00Z'),
         }];
       }
       throw new Error(`SQL không mong đợi: ${sql}`);
@@ -102,7 +103,10 @@ describe('CasesService.create (G13-060)', () => {
     assert.equal(txQueries.length, 2);
     assert.match(txQueries[0].sql, /INSERT INTO cases/);
     assert.match(txQueries[1].sql, /INSERT INTO case_activities/);
-    assert.deepEqual(txQueries[1].params, [CASE_ID, ACTOR.id, RECEIVED_ACTIVITY_CONTENT, 'RECEIVED']);
+    assert.equal(txQueries.every((q) => !q.sql.includes('$')), true, 'SQL dùng tham số đặt tên :ten');
+    assert.deepEqual(txQueries[1].params, {
+      case_id: CASE_ID, actor_id: ACTOR.id, content: RECEIVED_ACTIVITY_CONTENT, new_status: 'RECEIVED',
+    });
 
     assert.equal(created.code, 'HS-2026-0003');
     assert.equal(created.status, 'RECEIVED');
@@ -131,8 +135,8 @@ describe('CasesService.create (G13-060)', () => {
 
     assert.equal(txQueries.length, 3);
     assert.match(txQueries[0].sql, /FROM users/);
-    assert.deepEqual(txQueries[0].params, [ASSIGNEE_ID]);
-    assert.equal(txQueries[1].params?.[4], ASSIGNEE_ID);
+    assert.deepEqual(txQueries[0].params, { assignee_id: ASSIGNEE_ID });
+    assert.equal(txQueries[1].params.assignee_id, ASSIGNEE_ID);
   });
 
   it('assignee_id không tồn tại: 400, rollback, không lưu hồ sơ, ghi nhật ký FAILED', async () => {

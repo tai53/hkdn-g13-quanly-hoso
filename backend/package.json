@@ -13,7 +13,8 @@
     "test:users:integration": "npm run build && node --test dist/modules/users/users.auth-integration.test.js",
     "verify:seed-login": "npm run build && node dist/modules/users/verify-seed-login.js",
     "test:auth": "npm run build && node --test dist/modules/auth/jwt-auth.guard.test.js",
-    "test:cases": "npm run build && node --test dist/modules/cases/cases.create.test.js"
+    "test:cases": "npm run build && node --test dist/modules/cases/cases.create.test.js",
+    "test:db": "npm run build && node --test dist/database/named-params.test.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.11",
