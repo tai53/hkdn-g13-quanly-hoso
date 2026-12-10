@@ -1,4 +1,16 @@
-import { Body, Controller, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiParam, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
@@ -9,8 +21,11 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { UsersQueryDto } from './users-query.dto';
 import { UsersService } from './users.service';
 import { UserRecord } from './users.types';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @ApiTags('users')
 @ApiBearerAuth()
@@ -23,7 +38,24 @@ export class UsersController {
     private readonly auditLogsService: AuditLogsService,
   ) {}
 
-  // POST /api/users
+  @Get()
+  findAll(@Query() query: UsersQueryDto) {
+    return this.usersService.findAll(query);
+  }
+
+  @Get(':id')
+  async findById(@Param('id') id: string) {
+    if (!UUID_REGEX.test(id)) {
+      throw new BadRequestException('id phải là UUID hợp lệ');
+    }
+
+    const user = await this.usersService.findById(id);
+    if (!user) {
+      throw new NotFoundException('Không tìm thấy tài khoản');
+    }
+    return user;
+  }
+
   @Post()
   async create(
     @Body() dto: CreateUserDto,
@@ -35,7 +67,6 @@ export class UsersController {
     return created;
   }
 
-  // PATCH /api/users/:id/status
   @Patch(':id/status')
   @ApiParam({
     name: 'id',
@@ -53,7 +84,6 @@ export class UsersController {
     return updated;
   }
 
-  // PATCH /api/users/:id
   @Patch(':id')
   @ApiParam({
     name: 'id',
@@ -71,7 +101,11 @@ export class UsersController {
     return updated;
   }
 
-  private logUserAction(action: AuditAction, actor: CurrentUserContext, req?: Request): Promise<void> {
+  private logUserAction(
+    action: AuditAction,
+    actor: CurrentUserContext,
+    req?: Request,
+  ): Promise<void> {
     return this.auditLogsService.log({
       user_id: actor.id,
       username: actor.username,
