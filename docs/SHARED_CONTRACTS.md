@@ -217,7 +217,58 @@ lại tài khoản bằng `UsersService.findById(payload.sub)` rồi kiểm tra:
 Payload token: `{ sub: <users.id>, username }`; quyền luôn lấy mới từ DB, không
 lưu trong token. Guard **chưa** đăng ký toàn cục: module muốn dùng thì import
 `AuthModule` và gắn `@UseGuards(JwtAuthGuard)` lên controller hoặc route.
-Route chưa gắn Guard thì `@CurrentUser()` tạm trả user cứng (STUB).
+`@CurrentUser()` chỉ trả `request.user` do guard gắn; nếu không có user đã xác
+thực thì trả `401`, không dùng dữ liệu STUB.
+
+### API xác thực
+
+| Endpoint | Xác thực | Kết quả |
+|---|---|---|
+| `POST /api/auth/login` | Công khai | `200` và `{ access_token, user }`; `user` là `UserRecord`, không có `password_hash` |
+| `POST /api/auth/logout` | Bearer JWT | `200` và `{ "message": "Đăng xuất thành công" }` |
+| `GET /api/auth/me` | Bearer JWT | `200` và `UserRecord` mới nhất từ DB; tài khoản không tồn tại/bị khóa trả `401` |
+
+Request đăng nhập:
+
+```json
+{
+  "username": "admin",
+  "password": "your-password"
+}
+```
+
+Response thành công (các giá trị chỉ là ví dụ):
+
+```json
+{
+  "access_token": "<JWT>",
+  "user": {
+    "id": "33333333-3333-3333-3333-333333333304",
+    "username": "admin",
+    "full_name": "Quản Trị Viên",
+    "role_id": "11111111-1111-1111-1111-111111111104",
+    "role_code": "SYSTEM_ADMIN",
+    "permissions": ["AUDIT_LOG_VIEW", "USER_ROLE_MANAGE"],
+    "is_active": true,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-02T00:00:00.000Z"
+  }
+}
+```
+
+Thiếu/sai kiểu/chuỗi rỗng trong request trả `400`. User không tồn tại, mật
+khẩu sai hoặc tài khoản bị vô hiệu hóa đều trả cùng lỗi `401`:
+`{ "message": "Tên đăng nhập hoặc mật khẩu không đúng" }`; phản hồi không làm
+lộ username có tồn tại hay không.
+
+Login và logout ghi `LOGIN`/`LOGOUT` vào `audit_logs` với kết quả, user,
+username và IP theo `AuditLogInput`. Schema hiện không có cột chi tiết nguyên
+nhân thất bại; lý do tổng quát được ghi ở server logger, không thêm trường
+không có trong schema. Không ghi password, hash hoặc token.
+
+`AuthModule` đăng ký `AuthController`/`AuthService`, `JwtModule`,
+`UsersCoreModule` và `AuditLogsModule`. Login không gắn guard; logout và `/me`
+dùng `JwtAuthGuard` nhưng không yêu cầu permission nghiệp vụ.
 
 ## 3. Mã quyền chuẩn (Permission Codes)
 

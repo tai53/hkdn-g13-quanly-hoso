@@ -3,6 +3,8 @@ import { JwtModule, JwtSignOptions } from '@nestjs/jwt';
 import { env } from '../../config/env';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { UsersCoreModule } from '../users/users-core.module';
+import { AuthController } from './auth.controller';
+import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
 @Module({
@@ -21,7 +23,8 @@ import { JwtAuthGuard } from './jwt-auth.guard';
     }),
   ],
   // Chưa đăng ký APP_GUARD: Guard chỉ áp dụng nơi nào gắn @UseGuards(JwtAuthGuard).
-  providers: [JwtAuthGuard],
+  controllers: [AuthController],
+  providers: [AuthService, JwtAuthGuard],
   exports: [JwtModule, JwtAuthGuard, UsersCoreModule],
 })
 export class AuthModule {}
