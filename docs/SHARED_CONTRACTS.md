@@ -28,8 +28,8 @@ interface PageQuery {
 - `page` phải là số nguyên từ `1` trở lên; `limit` phải là số nguyên từ `1`
   đến `100`. Giá trị ngoài phạm vi trả `400` thay vì âm thầm đổi query.
 
-Đây là quy ước cho endpoint phân trang mới. Hiện `VuViecService.findAll()`
-trả `CaseSummary[]` không phân trang, nên chưa theo response này.
+Đây là quy ước cho endpoint phân trang mới. `GET /cases` (`CasesService.search()`)
+đã theo response này từ G13-061.
 
 ### Lỗi HTTP
 

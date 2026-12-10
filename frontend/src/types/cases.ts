@@ -17,7 +17,27 @@ export interface CaseRecord {
 export type CaseSummary = Pick<
   CaseRecord,
   'id' | 'code' | 'title' | 'occurred_at' | 'location' | 'status' | 'assignee_id' | 'created_at'
->;
+> & {
+  assignee_name: string | null;
+};
+
+export interface PageResponse<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+/** Query của GET /cases; from/to so với thời điểm tiếp nhận (created_at). */
+export interface CaseSearchParams {
+  keyword?: string;
+  status?: CaseStatus;
+  assignee_id?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}
 
 export interface CaseDetail extends CaseRecord {
   assignee_name?: string | null;

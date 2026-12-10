@@ -32,20 +32,43 @@ const columns: TableColumnsType<CaseSummary> = [
 
 export default function CasesPage() {
   const [items, setItems] = useState<CaseSummary[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    getCases()
-      .then(setItems)
+    setLoading(true);
+    getCases({ page, limit })
+      .then((res) => {
+        setItems(res.items);
+        setTotal(res.total);
+        setError('');
+      })
       .catch((e: unknown) => setError(getErrorMessage(e)))
       .finally(() => setLoading(false));
-  }, []);
+  }, [page, limit]);
 
   return (
     <Card title="Danh sách vụ việc">
       {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
-      <Table<CaseSummary> rowKey="id" columns={columns} dataSource={items} loading={loading} pagination={false} />
+      <Table<CaseSummary>
+        rowKey="id"
+        columns={columns}
+        dataSource={items}
+        loading={loading}
+        pagination={{
+          current: page,
+          pageSize: limit,
+          total,
+          showSizeChanger: true,
+          onChange: (nextPage, nextLimit) => {
+            setPage(nextLimit === limit ? nextPage : 1);
+            setLimit(nextLimit);
+          },
+        }}
+      />
     </Card>
   );
 }
