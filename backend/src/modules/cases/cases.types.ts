@@ -1,4 +1,5 @@
-export type CaseStatus = 'RECEIVED' | 'IN_PROGRESS' | 'COMPLETED';
+export const CASE_STATUSES = ['RECEIVED', 'IN_PROGRESS', 'COMPLETED'] as const;
+export type CaseStatus = (typeof CASE_STATUSES)[number];
 
 export interface CaseRecord {
   id: string; // UUID
@@ -16,7 +17,10 @@ export interface CaseRecord {
 export type CaseSummary = Pick<
   CaseRecord,
   'id' | 'code' | 'title' | 'occurred_at' | 'location' | 'status' | 'assignee_id' | 'created_at'
->;
+> & {
+  /** Họ tên cán bộ xử lý chính; null khi hồ sơ chưa phân công. */
+  assignee_name: string | null;
+};
 
 export interface CaseActivity {
   id: string;
@@ -39,6 +43,7 @@ export interface Attachment {
   storage_key: string;
   description: string | null;
   uploaded_by: string;
+  uploaded_by_name?: string;
   created_at: Date;
   is_removed: boolean;
   removed_by: string | null;
@@ -53,6 +58,8 @@ export interface Subject {
   is_active: boolean;
   role_in_case?: string | null;
   note?: string | null;
+  /** Thời điểm đối tượng được liên kết với hồ sơ đang xem. */
+  linked_at?: Date;
   created_at: Date;
   updated_at: Date;
 }
@@ -65,6 +72,8 @@ export interface Vehicle {
   extra_info: string | null;
   is_active: boolean;
   note?: string | null;
+  /** Thời điểm phương tiện được liên kết với hồ sơ đang xem. */
+  linked_at?: Date;
   created_at: Date;
   updated_at: Date;
 }

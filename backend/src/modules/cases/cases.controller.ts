@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Ip, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Ip, Param, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
 import { CreateCaseDto } from './dto/create-case.dto';
+import { SearchCasesQuery } from './dto/search-cases.query';
 import { CasesService } from './cases.service';
 
 @ApiTags('cases')
@@ -10,21 +11,31 @@ import { CasesService } from './cases.service';
 export class CasesController {
   constructor(private readonly casesService: CasesService) {}
 
-  // GET /api/cases
+  // GET /api/cases?keyword=&status=&assignee_id=&from=&to=&page=1&limit=10
   @Get()
-  findAll() {
-    return this.casesService.findAll();
+  @RequirePermissions('CASE_VIEW')
+  @ApiOperation({
+    summary: 'Tra cứu hồ sơ vụ việc',
+    description: 'Lọc theo mã/tiêu đề, trạng thái, cán bộ xử lý, khoảng thời gian tiếp nhận; trả { items, total, page, limit }, mới nhất trước.',
+  })
+  search(@Query() query: SearchCasesQuery) {
+    return this.casesService.search(query);
   }
 
   // GET /api/cases/:id (nhận UUID hoặc mã hồ sơ HS-2026-0001)
   @Get(':id')
+  @RequirePermissions('CASE_VIEW')
+  @ApiOperation({
+    summary: 'Xem chi tiết hồ sơ vụ việc',
+    description: 'Kèm diễn biến xử lý, tệp đính kèm (chưa gỡ), đối tượng và phương tiện; ghi nhật ký VIEW.',
+  })
   @ApiParam({
     name: 'id',
     example: '44444444-4444-4444-4444-444444444401',
     description: 'UUID hoặc mã hồ sơ (code)',
   })
-  findOne(@Param('id') id: string) {
-    return this.casesService.findOne(id);
+  findOne(@Param('id') id: string, @CurrentUser() user: CurrentUserContext, @Ip() ip: string) {
+    return this.casesService.findOne(id, user, ip || null);
   }
 
   // POST /api/cases

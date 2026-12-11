@@ -1,8 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
-import { DatabaseService, DatabaseTransaction } from '../../database/database.service';
+import { PageResponse } from '../../common/types/page-response.interface';
+import { DatabaseService, DatabaseTransaction, NamedParams } from '../../database/database.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { AuditAction } from '../audit-logs/audit-logs.types';
 import { CreateCaseDto } from './dto/create-case.dto';
+import { SearchCasesQuery } from './dto/search-cases.query';
 import {
   Attachment,
   CaseActivity,
@@ -14,6 +17,24 @@ import {
   Vehicle,
 } from './cases.types';
 
+const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Điều kiện lọc của GET /cases, dùng chung cho câu đếm và câu lấy dữ liệu.
+ * Tham số nào null thì điều kiện đó luôn đúng (không lọc).
+ */
+const SEARCH_CONDITIONS = `(:keyword::text IS NULL OR c.code ILIKE :keyword ESCAPE '\\' OR c.title ILIKE :keyword ESCAPE '\\')
+  AND (:status::text IS NULL OR c.status = :status)
+  AND (:assignee_id::uuid IS NULL OR c.assignee_id = :assignee_id::uuid)
+  AND (:from_ts::timestamptz IS NULL OR c.created_at >= :from_ts::timestamptz)
+  AND (:to_ts::timestamptz IS NULL OR c.created_at <= :to_ts::timestamptz)
+  AND (:to_date::date IS NULL OR c.created_at < :to_date::date + 1)`;
+
+/** Thoát ký tự đặc biệt của LIKE để từ khóa như "50%" hay "a_b" được tìm đúng nguyên văn. */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 /** Nội dung diễn biến đầu tiên khi hồ sơ được tạo. */
 export const RECEIVED_ACTIVITY_CONTENT = 'Tiếp nhận hồ sơ vụ việc';
 
@@ -24,28 +45,83 @@ export class CasesService {
     private readonly auditLogs: AuditLogsService,
   ) {}
 
-  findAll(): Promise<CaseSummary[]> {
-    return this.db.query<CaseSummary>(
-      `SELECT
-         id,
-         code,
-         title,
-         occurred_at,
-         location,
-         status,
-         assignee_id,
-         created_at
-       FROM cases
-       ORDER BY created_at DESC`,
-    );
+  /**
+   * Tra cứu hồ sơ (G13-061): lọc theo từ khóa (mã/tiêu đề), trạng thái, cán bộ xử lý,
+   * khoảng thời gian tiếp nhận; phân trang theo PageResponse chung, hồ sơ mới nhất trước.
+   * Câu SQL cố định: điều kiện nào không truyền (null) thì tự bỏ qua, không ghép chuỗi theo bộ lọc.
+   */
+  async search(query: SearchCasesQuery): Promise<PageResponse<CaseSummary>> {
+    const { page, limit } = query;
+    const filter = this.toSearchParams(query);
+
+    const [countRows, items] = await Promise.all([
+      this.db.queryNamed<{ total: number }>(
+        `SELECT COUNT(*)::int AS total
+         FROM cases c
+         WHERE ${SEARCH_CONDITIONS}`,
+        filter,
+      ),
+      this.db.queryNamed<CaseSummary>(
+        `SELECT c.id, c.code, c.title, c.occurred_at, c.location, c.status, c.assignee_id, c.created_at,
+                u.full_name AS assignee_name
+         FROM cases c
+         LEFT JOIN users u ON c.assignee_id = u.id
+         WHERE ${SEARCH_CONDITIONS}
+         ORDER BY c.created_at DESC, c.id DESC
+         LIMIT :limit OFFSET :offset`,
+        { ...filter, limit, offset: (page - 1) * limit },
+      ),
+    ]);
+
+    return { items, total: countRows[0]?.total ?? 0, page, limit };
+  }
+
+  /** Chuẩn hóa query thành tham số cho SEARCH_CONDITIONS; giá trị null nghĩa là không lọc. */
+  private toSearchParams(query: SearchCasesQuery): NamedParams {
+    if (query.from && query.to && new Date(query.from) > new Date(query.to)) {
+      throw new BadRequestException('from phải nhỏ hơn hoặc bằng to');
+    }
+    const keyword = query.keyword?.trim();
+    // Chỉ truyền ngày (YYYY-MM-DD) cho "to" thì lấy trọn ngày đó.
+    const toIsDateOnly = !!query.to && DATE_ONLY_REGEX.test(query.to);
+
+    return {
+      keyword: keyword ? `%${escapeLike(keyword)}%` : null,
+      status: query.status ?? null,
+      assignee_id: query.assignee_id ?? null,
+      from_ts: query.from ?? null,
+      to_ts: query.to && !toIsDateOnly ? query.to : null,
+      to_date: toIsDateOnly ? query.to : null,
+    };
   }
 
   /**
-   * Lấy chi tiết hồ sơ theo UUID hoặc mã hồ sơ (code).
-   * So sánh id dưới dạng text nên không cần ép kiểu uuid: chuỗi không phải UUID
-   * (vd. HS-2026-0001) vẫn chạy được một câu SQL cố định, không ghép chuỗi điều kiện.
+   * Chi tiết hồ sơ (G13-061) theo UUID hoặc mã hồ sơ, kèm diễn biến, tệp (chưa gỡ),
+   * đối tượng và phương tiện. Ghi nhật ký VIEW: SUCCESS khi xem được, FAILED khi không tìm thấy.
    */
-  async findOne(idOrCode: string): Promise<CaseDetail> {
+  async findOne(idOrCode: string, actor: CurrentUserContext, ipAddress: string | null): Promise<CaseDetail> {
+    const caseItem = await this.findCaseWithAssignee(idOrCode);
+    if (!caseItem) {
+      await this.logAction(actor, ipAddress, null, 'VIEW', 'FAILED');
+      throw new NotFoundException('Không tìm thấy hồ sơ vụ việc: ' + idOrCode);
+    }
+
+    const [activities, attachments, subjects, vehicles] = await Promise.all([
+      this.findActivities(caseItem.id),
+      this.findAttachments(caseItem.id),
+      this.findSubjects(caseItem.id),
+      this.findVehicles(caseItem.id),
+    ]);
+
+    await this.logAction(actor, ipAddress, caseItem.id, 'VIEW', 'SUCCESS');
+    return { ...caseItem, activities, attachments, subjects, vehicles };
+  }
+
+  /**
+   * So sánh id dưới dạng text nên không cần ép kiểu uuid: chuỗi không phải UUID
+   * (vd. HS-2026-0001) vẫn chạy được một câu SQL cố định.
+   */
+  private async findCaseWithAssignee(idOrCode: string): Promise<(CaseRecord & { assignee_name: string | null }) | null> {
     const rows = await this.db.queryNamed<CaseRecord & { assignee_name: string | null }>(
       `SELECT c.*, u.full_name AS assignee_name
        FROM cases c
@@ -53,54 +129,55 @@ export class CasesService {
        WHERE c.code = :key OR c.id::text = :key`,
       { key: idOrCode },
     );
+    return rows[0] ?? null;
+  }
 
-    if (!rows.length) {
-      throw new NotFoundException('Không tìm thấy hồ sơ vụ việc: ' + idOrCode);
-    }
+  /** Diễn biến xử lý, mới nhất trước, kèm họ tên người thực hiện. */
+  private findActivities(caseId: string): Promise<CaseActivity[]> {
+    return this.db.queryNamed<CaseActivity>(
+      `SELECT ca.*, u.full_name AS actor_name
+       FROM case_activities ca
+       JOIN users u ON ca.actor_id = u.id
+       WHERE ca.case_id = :case_id
+       ORDER BY ca.created_at DESC, ca.id DESC`,
+      { case_id: caseId },
+    );
+  }
 
-    const caseItem = rows[0];
+  /** Tệp đính kèm còn hiệu lực (đã gỡ thì ẩn, tệp gốc vẫn giữ), kèm họ tên người tải lên. */
+  private findAttachments(caseId: string): Promise<Attachment[]> {
+    return this.db.queryNamed<Attachment>(
+      `SELECT a.*, u.full_name AS uploaded_by_name
+       FROM attachments a
+       JOIN users u ON a.uploaded_by = u.id
+       WHERE a.case_id = :case_id AND a.is_removed = FALSE
+       ORDER BY a.created_at DESC, a.id DESC`,
+      { case_id: caseId },
+    );
+  }
 
-    const [activities, attachments, subjects, vehicles] = await Promise.all([
-      this.db.queryNamed<CaseActivity>(
-        `SELECT ca.*, u.full_name AS actor_name
-         FROM case_activities ca
-         JOIN users u ON ca.actor_id = u.id
-         WHERE ca.case_id = :case_id
-         ORDER BY ca.created_at DESC`,
-        { case_id: caseItem.id },
-      ),
-      this.db.queryNamed<Attachment>(
-        `SELECT *
-         FROM attachments
-         WHERE case_id = :case_id AND is_removed = FALSE
-         ORDER BY created_at DESC`,
-        { case_id: caseItem.id },
-      ),
-      this.db.queryNamed<Subject>(
-        `SELECT s.*, cs.role_in_case, cs.note
-         FROM subjects s
-         JOIN case_subjects cs ON s.id = cs.subject_id
-         WHERE cs.case_id = :case_id
-         ORDER BY cs.created_at DESC`,
-        { case_id: caseItem.id },
-      ),
-      this.db.queryNamed<Vehicle>(
-        `SELECT v.*, cv.note
-         FROM vehicles v
-         JOIN case_vehicles cv ON v.id = cv.vehicle_id
-         WHERE cv.case_id = :case_id
-         ORDER BY v.created_at DESC`,
-        { case_id: caseItem.id },
-      ),
-    ]);
+  /** Đối tượng đang liên kết với hồ sơ, kèm vai trò, ghi chú và thời điểm liên kết. */
+  private findSubjects(caseId: string): Promise<Subject[]> {
+    return this.db.queryNamed<Subject>(
+      `SELECT s.*, cs.role_in_case, cs.note, cs.created_at AS linked_at
+       FROM subjects s
+       JOIN case_subjects cs ON s.id = cs.subject_id
+       WHERE cs.case_id = :case_id
+       ORDER BY cs.created_at DESC, s.id DESC`,
+      { case_id: caseId },
+    );
+  }
 
-    return {
-      ...caseItem,
-      activities,
-      attachments,
-      subjects,
-      vehicles,
-    };
+  /** Phương tiện đang liên kết với hồ sơ, theo thời điểm liên kết mới nhất trước. */
+  private findVehicles(caseId: string): Promise<Vehicle[]> {
+    return this.db.queryNamed<Vehicle>(
+      `SELECT v.*, cv.note, cv.created_at AS linked_at
+       FROM vehicles v
+       JOIN case_vehicles cv ON v.id = cv.vehicle_id
+       WHERE cv.case_id = :case_id
+       ORDER BY cv.created_at DESC, v.id DESC`,
+      { case_id: caseId },
+    );
   }
 
   /**
@@ -113,10 +190,10 @@ export class CasesService {
   async create(dto: CreateCaseDto, actor: CurrentUserContext, ipAddress: string | null): Promise<CreatedCase> {
     try {
       const created = await this.saveCaseWithReceivedActivity(dto, actor);
-      await this.logCreate(actor, ipAddress, created.id, 'SUCCESS');
+      await this.logAction(actor, ipAddress, created.id, 'CREATE', 'SUCCESS');
       return created;
     } catch (error) {
-      await this.logCreate(actor, ipAddress, null, 'FAILED');
+      await this.logAction(actor, ipAddress, null, 'CREATE', 'FAILED');
       throw error;
     }
   }
@@ -183,18 +260,19 @@ export class CasesService {
     return { ...rows[0], actor_name: actor.full_name };
   }
 
-  /** AuditLogsService.log() tự bắt lỗi, không làm hỏng chức năng tạo hồ sơ. */
-  private logCreate(
+  /** AuditLogsService.log() tự bắt lỗi, không làm hỏng luồng nghiệp vụ chính. */
+  private logAction(
     actor: CurrentUserContext,
     ipAddress: string | null,
     caseId: string | null,
+    action: AuditAction,
     result: 'SUCCESS' | 'FAILED',
   ): Promise<void> {
     return this.auditLogs.log({
       user_id: actor.id,
       username: actor.username,
       case_id: caseId,
-      action: 'CREATE',
+      action,
       result,
       ip_address: ipAddress,
     });
