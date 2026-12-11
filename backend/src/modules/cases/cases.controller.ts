@@ -1,13 +1,16 @@
-import { Body, Controller, Get, Ip, Param, Post, Query } from '@nestjs/common';
-import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, Ip, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CreateCaseDto } from './dto/create-case.dto';
 import { SearchCasesQuery } from './dto/search-cases.query';
 import { CasesService } from './cases.service';
 
 @ApiTags('cases')
+@ApiBearerAuth()
 @Controller('cases')
+@UseGuards(JwtAuthGuard)
 export class CasesController {
   constructor(private readonly casesService: CasesService) {}
 
