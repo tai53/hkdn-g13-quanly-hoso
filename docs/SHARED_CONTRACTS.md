@@ -175,6 +175,12 @@ throw/reject lỗi audit ra caller. Lỗi audit không được làm hỏng lu�
 vụ chính. Không ghi mật khẩu, `password_hash`, token hay nội dung nhạy cảm vào
 log.
 
+API đọc nhật ký `GET /api/audit-logs` yêu cầu đăng nhập và quyền
+`AUDIT_LOG_VIEW`. Query hỗ trợ `account` (tìm username/họ tên), `user_id`,
+`action`, `case_id`, `result`, `from`, `to`, `page` và `limit`. Response dùng
+`PageResponse<AuditLogRecord>`; bản ghi mới nhất được trả trước. `from` và
+`to` nhận ISO 8601; nếu `to` chỉ có ngày `YYYY-MM-DD`, endpoint tính trọn ngày.
+
 ### 2.3 `auth` cung cấp cho toàn ứng dụng
 
 ```ts
