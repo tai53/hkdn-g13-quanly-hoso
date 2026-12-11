@@ -5,14 +5,16 @@ import viVN from 'antd/locale/vi_VN';
 import dayjs from 'dayjs';
 import 'dayjs/locale/vi';
 import App from './App';
+import { antdTheme, applyColorCssVariables } from './theme';
 import './index.css';
 
 dayjs.locale('vi');
 
+applyColorCssVariables();
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {/* ConfigProvider: ngôn ngữ tiếng Việt và màu chủ đạo cho toàn bộ component Ant Design */}
-    <ConfigProvider locale={viVN} theme={{ token: { colorPrimary: '#1677ff', borderRadius: 6 } }}>
+    <ConfigProvider locale={viVN} theme={antdTheme}>
       <AntApp>
         <App />
       </AntApp>

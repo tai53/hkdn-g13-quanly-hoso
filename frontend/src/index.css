@@ -5,8 +5,6 @@ body { margin: 0; }
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  background: #fff;
-  border-bottom: 1px solid #f0f0f0;
   padding: 0 24px;
 }
 .app-title.ant-typography { margin: 0; }
