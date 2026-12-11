@@ -1,6 +1,8 @@
-export type AuditAction = 'LOGIN' | 'LOGOUT' | 'CREATE' | 'UPDATE' | 'DEACTIVATE' | 'VIEW';
+export const AUDIT_ACTIONS = ['LOGIN', 'LOGOUT', 'CREATE', 'UPDATE', 'DEACTIVATE', 'VIEW'] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export type AuditResult = 'SUCCESS' | 'FAILED';
+export const AUDIT_RESULTS = ['SUCCESS', 'FAILED'] as const;
+export type AuditResult = (typeof AUDIT_RESULTS)[number];
 
 export interface AuditLogInput {
   user_id: string | null;
