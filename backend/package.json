@@ -1,7 +1,7 @@
 {
   "name": "quanly-hoso-backend",
   "version": "1.0.0",
-  "description": "Backend API - Hệ thống quản lý vụ việc và hồ sơ nghiệp vụ (NestJS + TypeScript)",
+  "description": "Backend API - H\u1ec7 th\u1ed1ng qu\u1ea3n l\u00fd v\u1ee5 vi\u1ec7c v\u00e0 h\u1ed3 s\u01a1 nghi\u1ec7p v\u1ee5 (NestJS + TypeScript)",
   "private": true,
   "scripts": {
     "build": "nest build",
@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test:password": "npm run build && node --test dist/modules/users/password.util.test.js",
     "test:users": "npm run build && node --test dist/modules/users/users.service.test.js",
+    "test:users:dto": "npm run build && node --test dist/modules/users/dto/update-user.dto.test.js",
     "test:users:controller": "npm run build && node --test dist/modules/users/users.controller.test.js",
     "test:users:integration": "npm run build && node --test dist/modules/users/users.auth-integration.test.js",
     "verify:seed-login": "npm run build && node dist/modules/users/verify-seed-login.js",
