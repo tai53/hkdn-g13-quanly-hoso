@@ -259,6 +259,39 @@ describe('UsersService <-> AuthModule & Users HTTP API (PostgreSQL integration)'
         body: JSON.stringify({ full_name: 'Sai UUID' }),
       });
       assert.equal(badIdRes.status, 400);
+
+      // 8. [BUG-SP06-001] PATCH với giá trị null hoặc khoảng trắng cho username/full_name/field khác -> 400 (không 500)
+      // và dữ liệu tài khoản trong DB không bị cập nhật sai
+      for (const invalidPayload of [
+        { username: null },
+        { full_name: null },
+        { password: null },
+        { role_id: null },
+        { is_active: null },
+        { username: '   ' },
+        { full_name: '   ' },
+        { username: 'should_not_apply', full_name: null },
+        { full_name: 'Should Not Apply', username: null },
+      ]) {
+        const badFieldRes = await fetch(`${baseUrl}/users/${createdId}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify(invalidPayload),
+        });
+        assert.equal(badFieldRes.status, 400);
+        const errBody = (await badFieldRes.json()) as Record<string, unknown>;
+        assert.equal(typeof errBody.message, 'string');
+      }
+
+      const unchangedUser = await usersServiceFromAuth.findById(createdId);
+      assert.ok(unchangedUser);
+      assert.equal(unchangedUser.username, renamedUsername);
+      assert.equal(unchangedUser.full_name, 'Người Dùng Đã Sửa');
+      assert.equal(unchangedUser.role_code, 'CASE_OFFICER');
+      assert.equal(unchangedUser.is_active, false);
     } finally {
       await db.query(
         `DELETE FROM audit_logs
