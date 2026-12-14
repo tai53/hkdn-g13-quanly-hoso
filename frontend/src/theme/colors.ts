@@ -32,10 +32,13 @@ export const colors = {
   textSecondary: 'rgba(0, 0, 0, 0.65)',
   textTertiary: 'rgba(0, 0, 0, 0.45)',
   textDisabled: 'rgba(0, 0, 0, 0.25)',
+  textBrand: '#6a6a6a',
+  textOnAction: '#ffffff',
 
   // --- Viền, đường kẻ ---
   border: '#d9d9d9',
   borderSplit: '#f0f0f0',
+  bgAction: '#000000',
 } as const;
 
 /** Tên các màu đang có, dùng để ràng buộc kiểu khi cần truyền màu động. */
