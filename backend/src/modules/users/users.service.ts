@@ -49,8 +49,8 @@ export class UsersService {
    * Tạo tài khoản người dùng mới, băm mật khẩu bằng bcryptjs và trả về UserRecord (không có password_hash).
    */
   async create(dto: CreateUserDto): Promise<UserRecord> {
-    const username = dto.username.trim();
-    const fullName = dto.full_name.trim();
+    const username = this.requireNonEmptyString(dto.username, 'username');
+    const fullName = this.requireNonEmptyString(dto.full_name, 'full_name');
 
     await this.assertRoleExists(dto.role_id);
     await this.assertUsernameAvailable(username);
@@ -99,7 +99,7 @@ export class UsersService {
     };
 
     if (dto.username !== undefined) {
-      const nextUsername = dto.username.trim();
+      const nextUsername = this.requireNonEmptyString(dto.username, 'username');
       if (nextUsername !== existing.username) {
         await this.assertUsernameAvailable(nextUsername, id);
       }
@@ -107,19 +107,29 @@ export class UsersService {
     }
 
     if (dto.full_name !== undefined) {
-      setClauses.push(`full_name = ${addParam(dto.full_name.trim())}`);
+      const nextFullName = this.requireNonEmptyString(dto.full_name, 'full_name');
+      setClauses.push(`full_name = ${addParam(nextFullName)}`);
     }
 
     if (dto.role_id !== undefined) {
+      if (typeof dto.role_id !== 'string' || !USER_UUID_REGEX.test(dto.role_id)) {
+        throw new BadRequestException('role_id phải là UUID hợp lệ');
+      }
       await this.assertRoleExists(dto.role_id);
       setClauses.push(`role_id = ${addParam(dto.role_id)}::uuid`);
     }
 
     if (dto.is_active !== undefined) {
+      if (typeof dto.is_active !== 'boolean') {
+        throw new BadRequestException('is_active phải là kiểu boolean');
+      }
       setClauses.push(`is_active = ${addParam(dto.is_active)}`);
     }
 
     if (dto.password !== undefined) {
+      if (typeof dto.password !== 'string' || dto.password.length === 0) {
+        throw new BadRequestException('password không được để trống');
+      }
       const passwordHash = await hashPassword(dto.password);
       setClauses.push(`password_hash = ${addParam(passwordHash)}`);
     }
@@ -325,6 +335,17 @@ export class UsersService {
       created_at: row.created_at,
       updated_at: row.updated_at,
     };
+  }
+
+  private requireNonEmptyString(value: unknown, fieldName: string): string {
+    if (typeof value !== 'string') {
+      throw new BadRequestException(`${fieldName} phải là chuỗi`);
+    }
+    const trimmed = value.trim();
+    if (trimmed.length === 0) {
+      throw new BadRequestException(`${fieldName} không được để trống`);
+    }
+    return trimmed;
   }
 
   private async assertRoleExists(roleId: string): Promise<void> {

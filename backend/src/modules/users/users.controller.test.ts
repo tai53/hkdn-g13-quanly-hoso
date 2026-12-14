@@ -199,5 +199,21 @@ describe('UsersController create/update (unit)', () => {
       () => serviceFound.update('33333333-3333-3333-3333-333333333301', {}),
       BadRequestException,
     );
+
+    // [BUG-SP06-001] Defensive check: gọi trực tiếp service với giá trị null phải trả 400 (BadRequestException)
+    for (const invalidPayload of [
+      { username: null as unknown as string },
+      { full_name: null as unknown as string },
+      { password: null as unknown as string },
+      { role_id: null as unknown as string },
+      { is_active: null as unknown as boolean },
+      { username: '   ' },
+      { full_name: '   ' },
+    ]) {
+      await assert.rejects(
+        () => serviceFound.update('33333333-3333-3333-3333-333333333301', invalidPayload),
+        BadRequestException,
+      );
+    }
   });
 });
