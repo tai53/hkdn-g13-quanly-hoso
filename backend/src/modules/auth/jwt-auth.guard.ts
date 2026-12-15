@@ -25,9 +25,9 @@ import { AuthenticatedRequest, JwtPayload } from './auth.types';
  *   5. So quyền với @RequirePermissions(...) (phải có ĐỦ tất cả mã quyền) → thiếu: 403.
  * Qua hết: gắn CurrentUserContext vào request.user để @CurrentUser() đọc.
  *
- * CHƯA đăng ký toàn cục (APP_GUARD). Muốn thử trên một controller/route:
- *   @UseGuards(JwtAuthGuard)
- *   @RequirePermissions('CASE_VIEW')
+ * Đã đăng ký toàn cục bằng APP_GUARD trong AuthModule.
+ * Route công khai phải khai báo @Public().
+ * Route nghiệp vụ khai báo @RequirePermissions(...) theo quyền yêu cầu.
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {

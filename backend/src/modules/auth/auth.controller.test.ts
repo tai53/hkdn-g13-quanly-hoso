@@ -11,10 +11,9 @@ import {
 import { describe, it } from 'node:test';
 import { Request } from 'express';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
-import { CurrentUser, IS_PUBLIC_KEY } from './auth.decorators';
+import { CurrentUser, IS_PUBLIC_KEY, PERMISSIONS_KEY } from './auth.decorators';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import { JwtAuthGuard } from './jwt-auth.guard';
 
 describe('AuthController', () => {
   it('@CurrentUser reads request.user and rejects requests without an authenticated user', () => {
@@ -63,18 +62,37 @@ describe('AuthController', () => {
     assert.equal(Reflect.getMetadata(IS_PUBLIC_KEY, method), true);
   });
 
-  it('guards logout and me without imposing a permission requirement', () => {
-    const logoutGuards = Reflect.getMetadata(
-      GUARDS_METADATA,
-      AuthController.prototype.logout,
-    ) as unknown[];
-    const meGuards = Reflect.getMetadata(
-      GUARDS_METADATA,
-      AuthController.prototype.me,
-    ) as unknown[];
+    it('keeps logout and me non-public without local guards or permission requirements', () => {
+    assert.notEqual(
+      Reflect.getMetadata(IS_PUBLIC_KEY, AuthController),
+      true,
+    );
 
-    assert.ok(logoutGuards.includes(JwtAuthGuard));
-    assert.ok(meGuards.includes(JwtAuthGuard));
+    for (const handler of [
+      AuthController.prototype.logout,
+      AuthController.prototype.me,
+    ]) {
+      assert.deepEqual(
+        Reflect.getMetadata(GUARDS_METADATA, handler) ?? [],
+        [],
+      );
+
+      assert.notEqual(
+        Reflect.getMetadata(IS_PUBLIC_KEY, handler),
+        true,
+      );
+
+      assert.deepEqual(
+        Reflect.getMetadata(PERMISSIONS_KEY, handler) ?? [],
+        [],
+      );
+    }
+
+    assert.deepEqual(
+      Reflect.getMetadata(PERMISSIONS_KEY, AuthController) ?? [],
+      [],
+    );
+
     assert.equal(
       Reflect.getMetadata(HTTP_CODE_METADATA, AuthController.prototype.logout),
       HttpStatus.OK,

@@ -1,14 +1,12 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuditLogsQueryDto } from './audit-logs-query.dto';
 import { AuditLogsService } from './audit-logs.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RequirePermissions } from '../auth/auth.decorators';
 
 @ApiTags('audit-logs')
 @ApiBearerAuth()
 @Controller('audit-logs')
-@UseGuards(JwtAuthGuard)
 @RequirePermissions('AUDIT_LOG_VIEW')
 export class AuditLogsController {
   constructor(private readonly auditLogsService: AuditLogsService) {}

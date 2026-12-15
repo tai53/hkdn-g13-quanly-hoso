@@ -1,8 +1,7 @@
-import { Body, Controller, Get, Ip, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Ip, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CreateCaseDto } from './dto/create-case.dto';
 import { SearchCasesQuery } from './dto/search-cases.query';
 import { CasesService } from './cases.service';
@@ -10,7 +9,6 @@ import { CasesService } from './cases.service';
 @ApiTags('cases')
 @ApiBearerAuth()
 @Controller('cases')
-@UseGuards(JwtAuthGuard)
 export class CasesController {
   constructor(private readonly casesService: CasesService) {}
 
@@ -42,8 +40,7 @@ export class CasesController {
   }
 
   // POST /api/cases
-  // Quyền CASE_CREATE được kiểm tra khi JwtAuthGuard bật toàn ứng dụng;
-  // trước đó @CurrentUser() tạm trả tài khoản mẫu tiepnhan01 (STUB).
+  // Global JwtAuthGuard kiểm tra quyền CASE_CREATE trước khi tạo hồ sơ.
   @Post()
   @RequirePermissions('CASE_CREATE')
   @ApiOperation({

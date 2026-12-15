@@ -6,13 +6,11 @@ import {
   HttpStatus,
   Post,
   Req,
-  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { CurrentUser, Public } from './auth.decorators';
-import { JwtAuthGuard } from './jwt-auth.guard';
 import { AuthService, LoginResponse } from './auth.service';
 import { LoginDto } from './login.dto';
 import { UserRecord } from '../users/users.types';
@@ -34,7 +32,6 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   logout(
     @CurrentUser() user: CurrentUserContext,
@@ -44,7 +41,6 @@ export class AuthController {
   }
 
   @Get('me')
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   me(@CurrentUser() user: CurrentUserContext): Promise<UserRecord> {
     return this.authService.getCurrentUser(user);

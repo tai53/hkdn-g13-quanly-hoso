@@ -6,6 +6,7 @@ import { UsersCoreModule } from '../users/users-core.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { APP_GUARD } from '@nestjs/core';
 
 @Module({
   imports: [
@@ -22,9 +23,16 @@ import { JwtAuthGuard } from './jwt-auth.guard';
       verifyOptions: { algorithms: ['HS256'] },
     }),
   ],
-  // Chưa đăng ký APP_GUARD: Guard chỉ áp dụng nơi nào gắn @UseGuards(JwtAuthGuard).
+    // Đăng ký JwtAuthGuard toàn cục.
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard],
+  providers: [
+    AuthService,
+    JwtAuthGuard,
+    {
+      provide: APP_GUARD,
+      useExisting: JwtAuthGuard,
+    },
+  ],
   exports: [JwtModule, JwtAuthGuard, UsersCoreModule],
 })
 export class AuthModule {}
