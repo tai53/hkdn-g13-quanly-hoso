@@ -1,6 +1,6 @@
 import axios, { isAxiosError } from 'axios';
 
-const api = axios.create({
+export const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
   headers: { 'Content-Type': 'application/json' },
 });
@@ -9,11 +9,24 @@ const ACCESS_TOKEN_KEY = 'access_token';
 let unauthorizedHandler: (() => void) | null = null;
 
 export function getAccessToken(): string | null {
-  return localStorage.getItem(ACCESS_TOKEN_KEY);
+  const token = localStorage.getItem(ACCESS_TOKEN_KEY);
+  const trimmedToken = token?.trim();
+  if (!trimmedToken) {
+    if (token !== null) {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+    }
+    return null;
+  }
+  return trimmedToken;
 }
 
 export function setAccessToken(token: string): void {
-  localStorage.setItem(ACCESS_TOKEN_KEY, token);
+  const trimmedToken = token.trim();
+  if (!trimmedToken) {
+    clearAccessToken();
+    return;
+  }
+  localStorage.setItem(ACCESS_TOKEN_KEY, trimmedToken);
 }
 
 export function clearAccessToken(): void {
@@ -24,21 +37,23 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
 }
 
-api.interceptors.request.use((config) => {
+apiClient.interceptors.request.use((config) => {
   const token = getAccessToken();
   if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+    config.headers.set('Authorization', `Bearer ${token}`);
+  } else {
+    config.headers.delete('Authorization');
   }
   return config;
 });
 
-api.interceptors.response.use(
+apiClient.interceptors.response.use(
   (response) => response,
   (error: unknown) => {
     if (isAxiosError(error) && error.response?.status === 401) {
-      const requestPath = error.config?.url?.split('?')[0] ?? '';
+      clearAccessToken();
+      const requestPath = error.config?.url?.split('?')[0]?.replace(/\/+$/, '') ?? '';
       if (!requestPath.endsWith('/auth/login')) {
-        clearAccessToken();
         unauthorizedHandler?.();
       }
     }
@@ -54,4 +69,4 @@ export function getErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export default api;
+export default apiClient;

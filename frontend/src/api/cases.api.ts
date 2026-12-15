@@ -1,4 +1,4 @@
-import api from './client';
+import { apiClient } from './client';
 import type {
   CaseDetail,
   CaseRecord,
@@ -11,10 +11,10 @@ import type {
 
 // 503 nghĩa là API vẫn chạy nhưng mất kết nối DB, nên vẫn đọc nội dung thay vì coi là lỗi.
 export const getHealth = () =>
-  api
+  apiClient
     .get<HealthResponse>('/health', { validateStatus: (s) => s === 200 || s === 503 })
     .then((r) => r.data);
 export const getCases = (params: CaseSearchParams = {}) =>
-  api.get<PageResponse<CaseSummary>>('/cases', { params }).then((r) => r.data);
-export const getCaseById = (id: string) => api.get<CaseDetail>(`/cases/${id}`).then((r) => r.data);
-export const createCase = (data: CreateCaseInput) => api.post<CaseRecord>('/cases', data).then((r) => r.data);
+  apiClient.get<PageResponse<CaseSummary>>('/cases', { params }).then((r) => r.data);
+export const getCaseById = (id: string) => apiClient.get<CaseDetail>(`/cases/${id}`).then((r) => r.data);
+export const createCase = (data: CreateCaseInput) => apiClient.post<CaseRecord>('/cases', data).then((r) => r.data);
