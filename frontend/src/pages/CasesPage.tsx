@@ -14,7 +14,6 @@ import {
   DatePicker,
   Descriptions,
   Empty,
-  Form,
   Input,
   Modal,
   Pagination,
@@ -28,16 +27,17 @@ import {
 import type { TableColumnsType } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
-import { createCase, getCaseById, getCases } from '../api/cases.api';
+import { getCaseById, getCases } from '../api/cases.api';
 import { getErrorMessage } from '../api/client';
 import { getUsersList } from '../api/users.api';
+import CreateCaseModal from '../components/CreateCaseModal';
 import type { AuthUser } from '../types/auth';
 import type {
   CaseDetail,
   CaseSearchParams,
   CaseStatus,
   CaseSummary,
-  CreateCaseInput,
+  CreatedCase,
 } from '../types/cases';
 
 const { RangePicker } = DatePicker;
@@ -66,14 +66,6 @@ interface CaseStats {
 
 interface CasesPageProps {
   user?: AuthUser | null;
-}
-
-interface CreateCaseFormValues {
-  title: string;
-  occurred_at?: Dayjs;
-  location?: string;
-  summary?: string;
-  assignee_id?: string;
 }
 
 export default function CasesPage({ user }: CasesPageProps) {
@@ -105,8 +97,6 @@ export default function CasesPage({ user }: CasesPageProps) {
 
   // Modal tạo hồ sơ mới
   const [createOpen, setCreateOpen] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [createForm] = Form.useForm<CreateCaseFormValues>();
 
   // Modal xem chi tiết hồ sơ
   const [detailOpen, setDetailOpen] = useState(false);
@@ -284,28 +274,12 @@ export default function CasesPage({ user }: CasesPageProps) {
     }
   };
 
-  const handleCreateSubmit = async (values: CreateCaseFormValues) => {
-    setCreating(true);
-    try {
-      const payload: CreateCaseInput = {
-        title: values.title.trim(),
-      };
-      if (values.occurred_at) payload.occurred_at = values.occurred_at.toISOString();
-      if (values.location?.trim()) payload.location = values.location.trim();
-      if (values.summary?.trim()) payload.summary = values.summary.trim();
-      if (values.assignee_id) payload.assignee_id = values.assignee_id;
-
-      const created = await createCase(payload);
-      message.success(`Đã tạo hồ sơ ${created.code}`);
-      setCreateOpen(false);
-      createForm.resetFields();
-      setPage(1);
-      setRefreshTick((t) => t + 1);
-    } catch (e: unknown) {
-      message.error(getErrorMessage(e));
-    } finally {
-      setCreating(false);
-    }
+  const handleCaseCreated = (created: CreatedCase) => {
+    const initialActivity = created.activities?.[0]?.content ?? 'Tiếp nhận hồ sơ vụ việc';
+    message.success(`Đã tạo hồ sơ ${created.code} — ${initialActivity}`);
+    setCreateOpen(false);
+    setPage(1);
+    setRefreshTick((t) => t + 1);
   };
 
   const columns: TableColumnsType<CaseSummary> = [
@@ -546,67 +520,12 @@ export default function CasesPage({ user }: CasesPageProps) {
         </div>
       </Card>
 
-      <Modal
-        title="Tạo hồ sơ mới"
+      <CreateCaseModal
         open={createOpen}
-        onCancel={() => {
-          setCreateOpen(false);
-          createForm.resetFields();
-        }}
-        onOk={() => createForm.submit()}
-        okText="Tạo hồ sơ"
-        cancelText="Hủy"
-        confirmLoading={creating}
-        destroyOnClose
-      >
-        <Form<CreateCaseFormValues>
-          form={createForm}
-          layout="vertical"
-          onFinish={(values) => void handleCreateSubmit(values)}
-        >
-          <Form.Item
-            name="title"
-            label="Tiêu đề hồ sơ"
-            rules={[
-              { required: true, whitespace: true, message: 'Vui lòng nhập tiêu đề hồ sơ' },
-              { max: 255, message: 'Tiêu đề tối đa 255 ký tự' },
-            ]}
-          >
-            <Input placeholder="Ví dụ: Mất trộm xe mô tô tại bãi giữ xe Khu A" />
-          </Form.Item>
-
-          <Form.Item name="occurred_at" label="Thời điểm xảy ra">
-            <DatePicker
-              showTime
-              format="DD/MM/YYYY HH:mm"
-              placeholder="Chọn ngày giờ xảy ra"
-              className="cases-filter-control"
-            />
-          </Form.Item>
-
-          <Form.Item
-            name="location"
-            label="Địa điểm"
-            rules={[{ max: 255, message: 'Địa điểm tối đa 255 ký tự' }]}
-          >
-            <Input placeholder="Ví dụ: Quận Bình Thạnh, TP.HCM" />
-          </Form.Item>
-
-          <Form.Item name="assignee_id" label="Người phụ trách">
-            <Select
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              placeholder="Chưa phân công"
-              options={assigneeOptions}
-            />
-          </Form.Item>
-
-          <Form.Item name="summary" label="Tóm tắt ban đầu">
-            <Input.TextArea rows={3} placeholder="Nhập mô tả tóm tắt diễn biến ban đầu" />
-          </Form.Item>
-        </Form>
-      </Modal>
+        assigneeOptions={assigneeOptions}
+        onCancel={() => setCreateOpen(false)}
+        onCreated={handleCaseCreated}
+      />
 
       <Modal
         title={selectedCase ? `Chi tiết hồ sơ ${selectedCase.code}` : 'Chi tiết hồ sơ'}

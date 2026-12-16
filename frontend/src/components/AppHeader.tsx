@@ -73,7 +73,7 @@ export default function AppHeader({ user, onLogout }: AppHeaderProps) {
           </span>
         </div>
 
-        <Space size={8} align="center">
+        <Space size={20} align="center">
           <Popover content={notificationContent} trigger="click" placement="bottomRight">
             <Button
               type="text"
@@ -93,9 +93,14 @@ export default function AppHeader({ user, onLogout }: AppHeaderProps) {
           </Popover>
 
           <Dropdown menu={{ items: userMenuItems }} trigger={['click']} placement="bottomRight">
-            <Button type="text" className="cm-user-trigger" aria-label="Tài khoản người dùng">
+            <Button
+              type="text"
+              shape="circle"
+              className="cm-user-trigger"
+              title={user.full_name}
+              aria-label="Tài khoản người dùng"
+            >
               <UserOutlined className="cm-header-icon" />
-              <span className="cm-user-name">{user.full_name}</span>
             </Button>
           </Dropdown>
         </Space>

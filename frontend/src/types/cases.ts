@@ -58,6 +58,10 @@ export interface CaseDetail extends CaseRecord {
   vehicles: Array<Record<string, unknown>>;
 }
 
+export interface CreatedCase extends CaseRecord {
+  activities: CaseActivityItem[];
+}
+
 export interface CreateCaseInput {
   title: string;
   occurred_at?: string;
