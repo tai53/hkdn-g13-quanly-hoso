@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { App as AntApp, Button, Card, Descriptions, Spin } from 'antd';
 import { LogoutOutlined } from '@ant-design/icons';
@@ -12,6 +12,7 @@ export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
+  const sessionInvalidated = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -20,6 +21,10 @@ export default function App() {
       setUser(null);
       setIsAuthenticated(false);
       setCheckingSession(false);
+      if (!sessionInvalidated.current) {
+        sessionInvalidated.current = true;
+        message.warning('Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại.');
+      }
     });
 
     if (!getAccessToken()) {
@@ -56,6 +61,7 @@ export default function App() {
   }, [message]);
 
   const handleLoginSuccess = (response: LoginResponse) => {
+    sessionInvalidated.current = false;
     setUser(response.user);
     setIsAuthenticated(true);
   };
@@ -63,8 +69,11 @@ export default function App() {
   const handleLogout = async () => {
     try {
       await logout();
+      message.success('Đăng xuất thành công.');
     } catch (error: unknown) {
-      message.error(getErrorMessage(error));
+      if (!(isAxiosError(error) && error.response?.status === 401)) {
+        message.error(getErrorMessage(error));
+      }
     } finally {
       clearAccessToken();
       setUser(null);
