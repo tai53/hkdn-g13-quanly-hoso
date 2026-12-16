@@ -1,14 +1,378 @@
-body { margin: 0; }
-.app-layout { min-height: 100vh; }
-.app-header {
+body {
+  margin: 0;
+  background: var(--color-bg-layout);
+}
+
+.app-layout {
+  min-height: 100vh;
+  background: var(--color-bg-layout);
+}
+
+.app-content {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px;
+  box-sizing: border-box;
+  flex: 1;
+}
+
+/* --- Header & Footer dùng chung --- */
+.cm-header.ant-layout-header {
+  height: 64px;
+  line-height: 64px;
+  padding: 0 24px;
+  background: var(--color-bg-container);
+  border-bottom: 1px solid var(--color-border-split);
+}
+
+.cm-header-inner {
+  max-width: 1180px;
+  height: 100%;
+  margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 0 24px;
 }
-.app-title.ant-typography { margin: 0; }
-.app-content { width: 100%; max-width: 1100px; margin: 0 auto; padding: 24px; box-sizing: border-box; }
+
+.cm-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cm-brand-logo {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+
+.cm-brand-text {
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.cm-brand-text-primary {
+  font-weight: 700;
+  color: var(--color-brand-dark);
+}
+
+.cm-brand-text-secondary {
+  font-weight: 400;
+  color: var(--color-text-brand);
+}
+
+.cm-header-icon {
+  font-size: 18px;
+  color: var(--color-text-primary);
+}
+
+.cm-user-trigger.ant-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 20px;
+}
+
+.cm-user-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+.cm-user-menu-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cm-user-menu-meta {
+  font-size: 12px;
+}
+
+.cm-header-popover {
+  max-width: 280px;
+}
+
+.cm-header-popover-text {
+  margin: 6px 0 8px;
+  font-size: 13px;
+}
+
+.cm-header-permissions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cm-header-health-row {
+  margin-top: 8px;
+}
+
+.cm-footer.ant-layout-footer {
+  padding: 12px 24px;
+  background: var(--color-footer-bg);
+  color: var(--color-text-on-action);
+  font-size: 13px;
+}
+
+.cm-footer-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+/* --- Trang danh sách hồ sơ (G13-071) --- */
+.cases-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cases-top-actions {
+  display: flex;
+  align-items: center;
+}
+
+.cases-create-btn.ant-btn {
+  height: 38px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--color-navy-primary);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.cases-create-btn.ant-btn:not(:disabled):hover {
+  background: var(--color-navy-primary-hover);
+}
+
+.cases-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.cases-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  border: 1px solid var(--color-border-split);
+  border-radius: 8px;
+  background: var(--color-bg-container);
+  box-shadow: 0 2px 8px var(--color-card-shadow);
+}
+
+.cases-stat-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.cases-stat-icon-doc {
+  background: var(--color-stat-icon-doc-bg);
+  color: var(--color-primary);
+}
+
+.cases-stat-icon-wait {
+  background: var(--color-stat-icon-wait-bg);
+  color: var(--color-warning);
+}
+
+.cases-stat-icon-done {
+  background: var(--color-stat-icon-done-bg);
+  color: var(--color-success);
+}
+
+.cases-stat-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cases-stat-label {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.cases-stat-value {
+  font-size: 20px;
+  line-height: 1.25;
+  color: var(--color-text-primary);
+}
+
+.cases-section-card.ant-card {
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-split);
+  box-shadow: 0 2px 10px var(--color-card-shadow);
+}
+
+.cases-section-card > .ant-card-body {
+  padding: 0;
+}
+
+.cases-section-header {
+  padding: 12px 24px;
+  background: var(--color-section-header-bg);
+}
+
+.cases-section-title.ant-typography {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.cases-section-body {
+  padding: 20px 24px;
+}
+
+.cases-filter-grid {
+  display: grid;
+  grid-template-columns: minmax(190px, 1.2fr) minmax(210px, 1.2fr) minmax(160px, 1fr) minmax(180px, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 18px;
+}
+
+.cases-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cases-filter-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.cases-filter-control {
+  width: 100%;
+}
+
+.cases-filter-actions {
+  display: flex;
+  align-items: center;
+}
+
+.cases-reset-btn.ant-btn {
+  background: var(--color-reset-button-bg);
+  border-color: var(--color-border);
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+
+.cases-error-alert {
+  margin-bottom: 16px;
+}
+
+.cases-table .ant-table-thead > tr > th {
+  background: var(--color-table-header-bg);
+  color: var(--color-text-primary);
+  font-weight: 600;
+  text-align: center;
+}
+
+.cases-table .ant-table-tbody > tr > td {
+  vertical-align: middle;
+}
+
+.case-code-cell {
+  font-weight: 600;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.case-status-pill.ant-tag {
+  margin: 0;
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.case-status-received.ant-tag {
+  background: var(--color-status-received-bg);
+  color: var(--color-status-received-text);
+}
+
+.case-status-progress.ant-tag {
+  background: var(--color-status-progress-bg);
+  color: var(--color-status-progress-text);
+}
+
+.case-status-completed.ant-tag {
+  background: var(--color-status-done-bg);
+  color: var(--color-status-done-text);
+}
+
+.case-action-link.ant-btn {
+  padding: 0;
+  height: auto;
+  font-weight: 500;
+}
+
+.cases-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border-split);
+}
+
+.cases-pagination-summary {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.cases-detail-loading {
+  display: flex;
+  justify-content: center;
+  padding: 32px 0;
+}
+
+.cases-detail-activities {
+  margin-top: 20px;
+}
+
+@media (max-width: 960px) {
+  .cases-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cases-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 576px) {
+  .app-content {
+    padding: 16px;
+  }
+
+  .cm-user-name {
+    display: none;
+  }
+
+  .cases-filter-grid {
+    grid-template-columns: 1fr;
+  }
+}
 
 .session-loading {
   min-height: 100vh;
@@ -84,7 +448,7 @@ body { margin: 0; }
   min-height: 560px;
   border-radius: 20px;
   background: var(--color-bg-container);
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 16px 48px var(--color-modal-shadow);
 }
 
 .login-card .ant-card-body {
