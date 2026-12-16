@@ -39,6 +39,26 @@ export const colors = {
   border: '#d9d9d9',
   borderSplit: '#f0f0f0',
   bgAction: '#000000',
+
+  // --- Giao diện CaseManager (G13-071) ---
+  navyPrimary: '#0d2b6b',
+  navyPrimaryHover: '#163c8f',
+  footerBg: '#1c639b',
+  sectionHeaderBg: '#cfdcf6',
+  tableHeaderBg: '#d9d9d9',
+  resetButtonBg: '#e5e7eb',
+  statIconDocBg: '#e8efff',
+  statIconWaitBg: '#fff3e0',
+  statIconDoneBg: '#e8f5e9',
+  statusReceivedBg: '#f4efad',
+  statusReceivedText: '#5e5200',
+  statusProgressBg: '#dbeafe',
+  statusProgressText: '#1e40af',
+  statusDoneBg: '#dcfce7',
+  statusDoneText: '#166534',
+  brandDark: '#1f2937',
+  cardShadow: 'rgba(15, 23, 42, 0.06)',
+  modalShadow: 'rgba(0, 0, 0, 0.18)',
 } as const;
 
 /** Tên các màu đang có, dùng để ràng buộc kiểu khi cần truyền màu động. */

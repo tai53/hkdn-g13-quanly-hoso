@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react';
 import { isAxiosError } from 'axios';
-import { App as AntApp, Button, Card, Descriptions, Spin } from 'antd';
 import { LogoutOutlined } from '@ant-design/icons';
+import { App as AntApp, Button, Card, Descriptions, Layout, Spin, Typography } from 'antd';
 import { getMe, logout } from './api/auth.api';
 import { clearAccessToken, getAccessToken, getErrorMessage, setUnauthorizedHandler } from './api/client';
+import AppFooter from './components/AppFooter';
+import AppHeader from './components/AppHeader';
+import CasesPage from './pages/CasesPage';
 import LoginPage from './pages/LoginPage';
 import type { AuthUser, LoginResponse } from './types/auth';
+
+const { Content } = Layout;
 
 export default function App() {
   const { message } = AntApp.useApp();
@@ -84,23 +89,37 @@ export default function App() {
     return <LoginPage onLoginSuccess={handleLoginSuccess} />;
   }
 
+  const isIntakeOfficerHome =
+    user.role_code === 'INTAKE_OFFICER' && user.permissions.includes('CASE_VIEW');
+
   return (
-    <main className="auth-success-page">
-      <Card
-        className="auth-success-card"
-        title="Đăng nhập thành công"
-        extra={
-          <Button icon={<LogoutOutlined />} onClick={handleLogout}>
-            Đăng xuất
-          </Button>
-        }
-      >
-        <Descriptions column={1}>
-          <Descriptions.Item label="Tên đăng nhập">{user.username}</Descriptions.Item>
-          <Descriptions.Item label="Họ và tên">{user.full_name}</Descriptions.Item>
-          <Descriptions.Item label="Vai trò">{user.role_code}</Descriptions.Item>
-        </Descriptions>
-      </Card>
-    </main>
+    <Layout className="app-layout">
+      <AppHeader user={user} onLogout={() => void handleLogout()} />
+      <Content className="app-content">
+        {isIntakeOfficerHome ? (
+          <CasesPage user={user} />
+        ) : (
+          <Card
+            title="Thông tin tài khoản"
+            extra={
+              <Button icon={<LogoutOutlined />} onClick={() => void handleLogout()}>
+                Đăng xuất
+              </Button>
+            }
+          >
+            <Typography.Paragraph type="secondary">
+              Trang chủ danh sách hồ sơ hiện chỉ dành cho tài khoản Cán bộ tiếp nhận
+              (INTAKE_OFFICER). Vui lòng đăng nhập đúng tài khoản Cán bộ tiếp nhận để truy cập.
+            </Typography.Paragraph>
+            <Descriptions column={1} bordered size="small">
+              <Descriptions.Item label="Tên đăng nhập">{user.username}</Descriptions.Item>
+              <Descriptions.Item label="Họ và tên">{user.full_name}</Descriptions.Item>
+              <Descriptions.Item label="Vai trò">{user.role_code}</Descriptions.Item>
+            </Descriptions>
+          </Card>
+        )}
+      </Content>
+      <AppFooter />
+    </Layout>
   );
 }

@@ -39,9 +39,20 @@ export interface CaseSearchParams {
   limit?: number;
 }
 
+export interface CaseActivityItem {
+  id: string;
+  case_id: string;
+  actor_id: string;
+  actor_name?: string;
+  content: string | null;
+  old_status: CaseStatus | null;
+  new_status: CaseStatus | null;
+  created_at: string;
+}
+
 export interface CaseDetail extends CaseRecord {
   assignee_name?: string | null;
-  activities: Array<Record<string, unknown>>;
+  activities: CaseActivityItem[];
   attachments: Array<Record<string, unknown>>;
   subjects: Array<Record<string, unknown>>;
   vehicles: Array<Record<string, unknown>>;
