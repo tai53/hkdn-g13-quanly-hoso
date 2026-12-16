@@ -45,6 +45,7 @@ export const colors = {
   navyPrimaryHover: '#163c8f',
   footerBg: '#1c639b',
   sectionHeaderBg: '#cfdcf6',
+  sectionHeaderTitle: '#2b5fb8',
   tableHeaderBg: '#d9d9d9',
   resetButtonBg: '#e5e7eb',
   statIconDocBg: '#e8efff',
