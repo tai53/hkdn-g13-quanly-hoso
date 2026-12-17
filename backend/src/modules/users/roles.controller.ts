@@ -1,10 +1,10 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Controller, Get } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
 import { RequirePermissions } from '../auth/auth.decorators';
 import { UsersService } from './users.service';
 
+@ApiBearerAuth()
 @Controller('roles')
-@UseGuards(JwtAuthGuard)
 @RequirePermissions('USER_ROLE_MANAGE')
 export class RolesController {
   constructor(private readonly usersService: UsersService) {}

@@ -12,8 +12,7 @@ import { CurrentUserContext } from '../../common/types/current-user-context.inte
 import { DatabaseService } from '../../database/database.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuditLogInput } from '../audit-logs/audit-logs.types';
-import { PERMISSIONS_KEY } from '../auth/auth.decorators';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { IS_PUBLIC_KEY, PERMISSIONS_KEY } from '../auth/auth.decorators';
 import { RolesController } from './roles.controller';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
@@ -29,15 +28,25 @@ const ADMIN_ACTOR: CurrentUserContext = {
 };
 
 describe('Users API controllers', () => {
-  it('protects user and role endpoints with JWT and USER_ROLE_MANAGE', () => {
+    it('requires USER_ROLE_MANAGE without public access or local guards', () => {
     for (const controller of [UsersController, RolesController]) {
-      const guards = Reflect.getMetadata(GUARDS_METADATA, controller) as unknown[];
-      const permissions = Reflect.getMetadata(PERMISSIONS_KEY, controller);
+      assert.deepEqual(
+        Reflect.getMetadata(GUARDS_METADATA, controller) ?? [],
+        [],
+      );
 
-      assert.ok(guards.includes(JwtAuthGuard));
-      assert.deepEqual(permissions, ['USER_ROLE_MANAGE']);
+      assert.notEqual(
+        Reflect.getMetadata(IS_PUBLIC_KEY, controller),
+        true,
+      );
+
+      assert.deepEqual(
+        Reflect.getMetadata(PERMISSIONS_KEY, controller),
+        ['USER_ROLE_MANAGE'],
+      );
     }
   });
+
 
   it('returns 400 for malformed IDs and 404 when a valid ID is absent', async () => {
     const usersService = {
