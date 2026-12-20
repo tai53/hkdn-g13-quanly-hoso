@@ -282,19 +282,19 @@ Các kiểu phía frontend nằm trong `frontend/src/types/cases.ts`. Backend d�
 `backend/src/modules/cases/cases.types.ts`. Ngày giờ trong phản hồi JSON là
 chuỗi ISO 8601, còn kiểu `Date` được dùng trong bản ghi backend.
 
-| Endpoint | Dữ liệu trả về |
-|---|---|
-| `GET /cases` | `PageResponse<CaseSummary>` gồm `items`, `total`, `page`, `limit` |
-| `GET /cases/:id` | `CaseDetail` gồm thông tin hồ sơ, `activities`, `attachments`, `subjects`, `vehicles` |
-| `POST /cases` | `CreatedCase` gồm hồ sơ vừa tạo và `activities` ban đầu |
+| Endpoint | HTTP | Dữ liệu trả về |
+|---|---|---|
+| `GET /api/cases` | `200` | `PageResponse<CaseSummary>` gồm `items`, `total`, `page`, `limit` |
+| `GET /api/cases/:id` | `200`, `404` nếu không tìm thấy | `CaseDetail` gồm thông tin hồ sơ, `activities`, `attachments`, `subjects`, `vehicles` |
+| `POST /api/cases` | `201` | `CreatedCase` gồm hồ sơ vừa tạo và `activities` ban đầu |
 
-`GET /cases` nhận `keyword` (mã hoặc tiêu đề), `status`, `assignee_id`, `from`,
+`GET /api/cases` nhận `keyword` (mã hoặc tiêu đề), `status`, `assignee_id`, `from`,
 `to`, `page`, `limit`. Khoảng thời gian so với `created_at`. Nếu `to` chỉ có
 ngày, kết quả bao gồm cả ngày đó. Danh sách sắp theo thời điểm tiếp nhận mới
 nhất trước. `status` nhận `RECEIVED`, `IN_PROGRESS` hoặc `COMPLETED`. Nếu `from`
 sau `to`, API trả `400`. `:id` ở API chi tiết nhận UUID hoặc mã hồ sơ.
 
-`POST /cases` nhận `title` và các trường tùy chọn `occurred_at`, `location`,
+`POST /api/cases` nhận `title` và các trường tùy chọn `occurred_at`, `location`,
 `summary`, `assignee_id`. Khi tạo thành công, hồ sơ có trạng thái `RECEIVED`
 và diễn biến tiếp nhận đầu tiên. Frontend gọi các API này qua `getCases`,
 `getCaseById` và `createCase` trong `frontend/src/api/cases.api.ts`.
@@ -303,7 +303,7 @@ và diễn biến tiếp nhận đầu tiên. Frontend gọi các API này qua `
 
 | Công việc | Trạng thái |
 |---|---|
-| G13-073 – Xem chi tiết hồ sơ cho cán bộ tiếp nhận | Chưa hoàn tất, chờ PR tích hợp |
+| G13-073 – Xem chi tiết hồ sơ cho cán bộ tiếp nhận | Đã có modal xem chi tiết trong `CasesPage.tsx`, gọi `getCaseById` |
 | G13-075 – Kiểm thử tích hợp các module | Chưa hoàn tất, chưa có kết quả kiểm thử để xác nhận |
 
 ## 3. Mã quyền chuẩn (Permission Codes)
