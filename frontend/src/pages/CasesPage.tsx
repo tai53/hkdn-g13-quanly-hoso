@@ -12,28 +12,25 @@ import {
   Button,
   Card,
   DatePicker,
-  Descriptions,
   Empty,
   Input,
-  Modal,
   Pagination,
   Select,
-  Spin,
   Table,
   Tag,
-  Timeline,
   Typography,
 } from 'antd';
 import type { TableColumnsType } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
-import { getCaseById, getCases } from '../api/cases.api';
+import { getCases } from '../api/cases.api';
 import { getErrorMessage } from '../api/client';
 import { getUsersList } from '../api/users.api';
+import CaseDetailModal from '../components/CaseDetailModal';
 import CreateCaseModal from '../components/CreateCaseModal';
+import { STATUS_META, STATUS_OPTIONS } from '../constants/caseStatus';
 import type { AuthUser } from '../types/auth';
 import type {
-  CaseDetail,
   CaseSearchParams,
   CaseStatus,
   CaseSummary,
@@ -43,18 +40,6 @@ import type {
 const { RangePicker } = DatePicker;
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const STATUS_META: Record<CaseStatus, { label: string; badgeClass: string }> = {
-  RECEIVED: { label: 'Chờ tiếp nhận xử lý', badgeClass: 'case-status-pill case-status-received' },
-  IN_PROGRESS: { label: 'Đang xử lý', badgeClass: 'case-status-pill case-status-progress' },
-  COMPLETED: { label: 'Đã hoàn tất', badgeClass: 'case-status-pill case-status-completed' },
-};
-
-const STATUS_OPTIONS: Array<{ value: CaseStatus; label: string }> = [
-  { value: 'RECEIVED', label: 'Chờ tiếp nhận xử lý' },
-  { value: 'IN_PROGRESS', label: 'Đang xử lý' },
-  { value: 'COMPLETED', label: 'Đã hoàn tất' },
-];
 
 type DateRangeValue = [Dayjs | null, Dayjs | null] | null;
 
@@ -98,11 +83,9 @@ export default function CasesPage({ user }: CasesPageProps) {
   // Modal tạo hồ sơ mới
   const [createOpen, setCreateOpen] = useState(false);
 
-  // Modal xem chi tiết hồ sơ
+  // Modal xem chi tiết hồ sơ (G13-073)
   const [detailOpen, setDetailOpen] = useState(false);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState('');
-  const [selectedCase, setSelectedCase] = useState<CaseDetail | null>(null);
+  const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
 
   const canCreateCase = !user || user.permissions.includes('CASE_CREATE');
   const canListUsers = Boolean(user?.permissions.includes('USER_ROLE_MANAGE'));
@@ -259,19 +242,9 @@ export default function CasesPage({ user }: CasesPageProps) {
     setPage(1);
   };
 
-  const handleOpenDetail = async (record: CaseSummary) => {
+  const handleOpenDetail = (record: CaseSummary) => {
+    setSelectedCaseId(record.id);
     setDetailOpen(true);
-    setDetailLoading(true);
-    setDetailError('');
-    setSelectedCase(null);
-    try {
-      const detail = await getCaseById(record.id);
-      setSelectedCase(detail);
-    } catch (e: unknown) {
-      setDetailError(getErrorMessage(e));
-    } finally {
-      setDetailLoading(false);
-    }
   };
 
   const handleCaseCreated = (created: CreatedCase) => {
@@ -323,7 +296,14 @@ export default function CasesPage({ user }: CasesPageProps) {
       width: 130,
       align: 'center',
       render: (_: unknown, record: CaseSummary) => (
-        <Button type="link" className="case-action-link" onClick={() => void handleOpenDetail(record)}>
+        <Button
+          type="link"
+          className="case-action-link"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleOpenDetail(record);
+          }}
+        >
           Xem hồ sơ
         </Button>
       ),
@@ -488,6 +468,8 @@ export default function CasesPage({ user }: CasesPageProps) {
             loading={loading}
             pagination={false}
             scroll={{ x: 760 }}
+            rowClassName="cases-table-row"
+            onRow={(record) => ({ onClick: () => handleOpenDetail(record) })}
             locale={{
               emptyText: (
                 <Empty
@@ -527,71 +509,11 @@ export default function CasesPage({ user }: CasesPageProps) {
         onCreated={handleCaseCreated}
       />
 
-      <Modal
-        title={selectedCase ? `Chi tiết hồ sơ ${selectedCase.code}` : 'Chi tiết hồ sơ'}
+      <CaseDetailModal
+        caseId={selectedCaseId}
         open={detailOpen}
-        onCancel={() => setDetailOpen(false)}
-        footer={
-          <Button type="primary" onClick={() => setDetailOpen(false)}>
-            Đóng
-          </Button>
-        }
-        width={720}
-      >
-        {detailLoading ? (
-          <div className="cases-detail-loading">
-            <Spin tip="Đang tải chi tiết hồ sơ..." />
-          </div>
-        ) : detailError ? (
-          <Alert type="error" message={detailError} showIcon />
-        ) : selectedCase ? (
-          <div className="cases-detail-content">
-            <Descriptions bordered column={1} size="small">
-              <Descriptions.Item label="Mã hồ sơ">{selectedCase.code}</Descriptions.Item>
-              <Descriptions.Item label="Tiêu đề">{selectedCase.title}</Descriptions.Item>
-              <Descriptions.Item label="Trạng thái">
-                <Tag className={STATUS_META[selectedCase.status].badgeClass}>
-                  {STATUS_META[selectedCase.status].label}
-                </Tag>
-              </Descriptions.Item>
-              <Descriptions.Item label="Người phụ trách">
-                {selectedCase.assignee_name || 'Chưa phân công'}
-              </Descriptions.Item>
-              <Descriptions.Item label="Ngày tiếp nhận">
-                {dayjs(selectedCase.created_at).format('DD/MM/YYYY HH:mm')}
-              </Descriptions.Item>
-              <Descriptions.Item label="Thời điểm xảy ra">
-                {selectedCase.occurred_at
-                  ? dayjs(selectedCase.occurred_at).format('DD/MM/YYYY HH:mm')
-                  : '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label="Địa điểm">{selectedCase.location || '—'}</Descriptions.Item>
-              <Descriptions.Item label="Tóm tắt">{selectedCase.summary || '—'}</Descriptions.Item>
-            </Descriptions>
-
-            {selectedCase.activities.length > 0 && (
-              <div className="cases-detail-activities">
-                <Typography.Title level={5}>Diễn biến xử lý</Typography.Title>
-                <Timeline
-                  items={selectedCase.activities.map((activity) => ({
-                    children: (
-                      <div>
-                        <Typography.Text strong>
-                          {activity.actor_name || activity.actor_id}
-                        </Typography.Text>{' '}
-                        <Typography.Text type="secondary">
-                          ({dayjs(activity.created_at).format('DD/MM/YYYY HH:mm')})
-                        </Typography.Text>
-                        <div>{activity.content || 'Cập nhật trạng thái'}</div>
-                      </div>
-                    ),
-                  }))}
-                />
-              </div>
-            )}
-          </div>
-        ) : null}
-      </Modal>
+        onClose={() => setDetailOpen(false)}
+      />
     </div>
   );
 }

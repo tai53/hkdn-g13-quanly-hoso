@@ -335,12 +335,60 @@ body {
 
 .cases-detail-loading {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
   padding: 32px 0;
 }
 
-.cases-detail-activities {
+/* --- Chi tiết hồ sơ (G13-073) --- */
+.cases-table-row {
+  cursor: pointer;
+}
+
+.case-detail-section + .case-detail-section {
   margin-top: 20px;
+}
+
+.case-detail-section-title.ant-typography {
+  margin-bottom: 12px;
+}
+
+.case-detail-summary {
+  white-space: pre-wrap;
+}
+
+.case-activity-timeline {
+  margin-top: 8px;
+}
+
+.case-activity-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.case-activity-time {
+  font-size: 12px;
+}
+
+.case-activity-content {
+  margin-top: 2px;
+  white-space: pre-wrap;
+}
+
+.case-activity-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.case-activity-arrow {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
 }
 
 /* --- Modal Tạo hồ sơ vụ việc mới (G13-072 theo Figma) --- */
