@@ -97,6 +97,10 @@ export default function CaseDetailModal({ caseId, open, onClose }: CaseDetailMod
 
   const handleClose = () => {
     latestRequest.current += 1; // bỏ qua phản hồi đang chờ của hồ sơ vừa đóng
+    // Xóa dữ liệu cũ để lần mở sau không chớp nội dung của hồ sơ vừa đóng.
+    setDetail(null);
+    setError('');
+    setLoading(false);
     onClose();
   };
 
