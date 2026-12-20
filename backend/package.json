@@ -17,8 +17,8 @@
     "test:auth": "npm run build && node --test dist/modules/auth/jwt-auth.guard.test.js",
     "test:auth:global": "npm run build && node --test dist/modules/auth/global-auth.guard.test.js",
     "test:cases": "npm run build && node --test dist/modules/cases/cases.create.test.js dist/modules/cases/cases.search.test.js",
-    "test:db": "npm run build && node --test dist/database/named-params.test.js"
-
+    "test:db": "npm run build && node --test dist/database/named-params.test.js",
+    "test:integration:flow": "node --test test/integration-flow.test.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.11",
