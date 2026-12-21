@@ -196,14 +196,14 @@ Không chạy Integration Test trên Database chính.
 Kiểm thử tích hợp sử dụng module kiểm thử riêng,
 không thay thế module nghiệp vụ chính thức.
 
-Chưa tích hợp trực tiếp vào toàn bộ endpoint
-Auth, Users và Cases của các thành viên khác.
+Auth, Users và Cases hiện đều đã gọi `AuditLogsService`.
 
 Chưa kiểm thử sự cố Database mất kết nối kéo dài,
 truy vấn bị treo hoặc cơ chế retry.
 
-Không triển khai API truy xuất nhật ký,
-giao diện Audit Logs hoặc thay đổi schema
+Hiện đã có API truy xuất nhật ký `GET /api/audit-logs`
+tại `audit-logs.controller.ts` (yêu cầu quyền `AUDIT_LOG_VIEW`).
+Không triển khai giao diện Audit Logs hoặc thay đổi schema
 trong phạm vi G13-054.
 
 ## 9. Thông tin triển khai

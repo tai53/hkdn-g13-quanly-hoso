@@ -221,8 +221,9 @@ lại tài khoản bằng `UsersService.findById(payload.sub)` rồi kiểm tra:
 | Hợp lệ | Gắn `CurrentUserContext` vào `request.user` |
 
 Payload token: `{ sub: <users.id>, username }`; quyền luôn lấy mới từ DB, không
-lưu trong token. Guard **chưa** đăng ký toàn cục: module muốn dùng thì import
-`AuthModule` và gắn `@UseGuards(JwtAuthGuard)` lên controller hoặc route.
+lưu trong token. Guard đã được đăng ký toàn cục bằng `APP_GUARD` trong
+`auth.module.ts`; các route công khai (như `login`) dùng `@Public()` tại
+`auth.controller.ts`.
 `@CurrentUser()` chỉ trả `request.user` do guard gắn; nếu không có user đã xác
 thực thì trả `401`, không dùng dữ liệu STUB.
 
@@ -273,8 +274,9 @@ nhân thất bại; lý do tổng quát được ghi ở server logger, không t
 không có trong schema. Không ghi password, hash hoặc token.
 
 `AuthModule` đăng ký `AuthController`/`AuthService`, `JwtModule`,
-`UsersCoreModule` và `AuditLogsModule`. Login không gắn guard; logout và `/me`
-dùng `JwtAuthGuard` nhưng không yêu cầu permission nghiệp vụ.
+`UsersCoreModule`, `AuditLogsModule` và `JwtAuthGuard` toàn cục (`APP_GUARD`).
+Login dùng `@Public()`; logout và `/me` được bảo vệ bởi `JwtAuthGuard` toàn cục
+nhưng không yêu cầu permission nghiệp vụ.
 
 ### 2.4 Dữ liệu hồ sơ vụ việc
 
