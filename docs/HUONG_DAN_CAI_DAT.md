@@ -126,14 +126,16 @@ Mở file `.env` bằng VS Code và sửa:
 |---|---|---|
 | `DB_PASSWORD` | **Nên sửa** | Mật khẩu tự đặt cho PostgreSQL trên máy bạn |
 | `PGADMIN_PASSWORD` | **Nên sửa** | Mật khẩu tự đặt để đăng nhập pgAdmin |
-| `JWT_SECRET` | **Nên sửa** | Chuỗi ngẫu nhiên dài ít nhất 32 ký tự. Tạo nhanh: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
+| `JWT_SECRET` | **Bắt buộc sửa** | Chuỗi ngẫu nhiên dài ít nhất 32 ký tự (không dùng nguyên chuỗi mẫu trong `.env.example` dù đã đủ độ dài). Tạo nhanh bằng Node 22: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` hoặc bằng Docker: `docker run --rm node:22-alpine node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
+| `JWT_EXPIRES_IN` | Tùy chọn | Mặc định mẫu là `8h`. Chấp nhận số giây (vd: `3600`) hoặc số + đơn vị `s`/`m`/`h`/`d` (vd: `30m`, `8h`, `7d`) |
 | `DB_PORT` | Chỉ khi trùng cổng | Đổi thành `5433` nếu máy đã cài sẵn PostgreSQL |
 | `BACKEND_PORT`, `FRONTEND_PORT` | Chỉ khi trùng cổng | Cổng mở ra máy khi chạy bằng Docker |
 | Các biến còn lại | Không | Giữ nguyên giá trị mẫu |
 
 > - **Không commit `.env`** và không gửi file này lên nhóm chat. Mỗi người tự tạo `.env` của riêng mình từ `.env.example`.
 > - Mật khẩu là của database **trên máy bạn**, không cần giống người khác trong nhóm.
-> - **Đặt mật khẩu trước lần chạy đầu tiên.** PostgreSQL chỉ áp dụng `DB_USER`, `DB_PASSWORD`, `DB_NAME` lúc tạo database lần đầu. Đổi sau đó phải tạo lại DB ([mục 9.3](#93-tạo-lại-database-từ-đầu-xóa-toàn-bộ-dữ-liệu)).
+> - **Đặt mật khẩu trước lần chạy đầu tiên.** PostgreSQL chỉ áp dụng `DB_USER`, `DB_PASSWORD`, `DB_NAME` lúc tạo database lần đầu. Đổi sau đó phải xử lý hoặc tạo lại DB ([mục 9.3](#93-xử-lý-database-cũ-và-tạo-lại-database-từ-đầu-xóa-toàn-bộ-dữ-liệu)).
+> - Khi sửa `.env` lúc Docker đang chạy, dùng `docker compose up -d` để tạo lại container với biến môi trường mới (`docker compose restart` không nạp lại `.env`).
 > - Khi pull code mới mà `.env.example` có thêm biến, hãy chép biến đó sang `.env` của bạn ([mục 7.2](#72-kiểm-tra-cần-làm-gì-sau-khi-pull)).
 
 ### 3.3. Ý nghĩa các biến và biến nào dùng cho cách chạy nào
@@ -174,11 +176,12 @@ Với giá trị mẫu, các địa chỉ là http://localhost:5173 (web), http:
 ### 3.5. Khi thiếu hoặc sai file `.env`
 **File `.env` là bắt buộc.** Dự án không có giá trị mặc định ẩn. Thiếu file hoặc thiếu biến, cả 3 thành phần đều dừng ngay kèm thông báo chỉ rõ cách sửa:
 
-| Lệnh | Thông báo khi thiếu `.env` |
+| Lệnh | Thông báo lỗi |
 |---|---|
 | `docker compose up -d` | `required variable <TÊN_BIẾN> is missing a value: chưa có file .env - hãy chạy lệnh cp .env.example .env` |
 | `npm run dev` trong `backend/` | `[CẤU HÌNH] Không thể khởi động backend: thiếu biến môi trường.` kèm danh sách biến thiếu, rồi `exit 1` |
 | `npm run dev` trong `frontend/` | `[CẤU HÌNH] Thiếu biến VITE_API_URL.`, Vite không khởi động |
+| `npm run dev` (hoặc container `backend`) khi JWT sai cấu hình | `[CẤU HÌNH] Không thể khởi động backend: cấu hình JWT không hợp lệ.` kèm chi tiết (`JWT_SECRET` dưới 32 ký tự hoặc `JWT_EXPIRES_IN` sai định dạng), rồi `exit 1` |
 
 Kiểm tra nhanh file `.env` đã đủ biến chưa (không chạy container nào):
 ```bash
@@ -292,26 +295,39 @@ Mở http://localhost:5173.
 
 ## 6. Kiểm tra hệ thống đã chạy đúng
 
-1. Mở http://localhost:5000/api/health. Kết quả đúng:
+1. Mở http://localhost:5000/api/health (không cần JWT). Kết quả đúng:
    ```json
    { "status": "ok", "database": "connected", "dbTime": "..." }
    ```
-2. Mở http://localhost:5000/api/cases. Phải thấy 2 hồ sơ vụ việc mẫu.
-3. Mở http://localhost:5000/api/docs. Trang Swagger liệt kê các API `health` và `cases`, bấm **Try it out** để gọi thử.
-4. Mở http://localhost:5173. Góc phải phía trên có nhãn xanh `API: ok · DB: connected` và bảng **Danh sách vụ việc** có 2 dòng.
-5. (Tùy chọn) Thử tạo vụ việc mới bằng API:
+2. Kiểm tra Swagger tại http://localhost:5000/api/docs (hiện có **14 REST API**: 2 public, 12 yêu cầu JWT):
+   - Gọi `POST /api/auth/login` → **Try it out**, nhập tài khoản seed (chỉ dùng cho môi trường dev/test):
+
+     ```json
+     { "username": "tiepnhan01", "password": "Test@1234" }
+     ```
+
+   - Sao chép riêng chuỗi `access_token` (không kèm tiền tố `Bearer`), bấm **Authorize** ở đầu trang Swagger → dán token → **Authorize** → **Close**.
+   - Gọi thử `GET /api/auth/me` và `GET /api/cases` (kỳ vọng HTTP `200`). Nếu chưa Authorize, hai API này trả `401`.
+3. Mở http://localhost:5173: hệ thống hiển thị màn hình **Đăng nhập**. Đăng nhập bằng `tiepnhan01` / `Test@1234` để vào danh sách hồ sơ (`CasesPage`).
+4. (Tùy chọn) Kiểm tra băm mật khẩu và đăng nhập tài khoản seed:
    ```bash
-   curl -X POST http://localhost:5000/api/cases -H "Content-Type: application/json" -d "{\"title\":\"Vụ việc thử\"}"
+   # Cách A (Docker)
+   docker compose exec backend npm run verify:seed-login
+
+   # Cách B (trong thư mục backend/)
+   npm run verify:seed-login
    ```
-6. (Tùy chọn) Truy cập database bằng dòng lệnh:
+5. (Tùy chọn) Truy cập database bằng dòng lệnh:
    ```bash
    docker exec -it qlhs_db psql -U postgres -d quanly_hoso
    ```
    Thay `postgres` và `quanly_hoso` bằng `DB_USER` và `DB_NAME` trong `.env` nếu bạn đã đổi.
-   Trong `psql`: gõ `\dt` để xem bảng, `SELECT * FROM vu_viec;` để xem dữ liệu, `\q` để thoát.
+   Trong `psql`: gõ `\dt` (kỳ vọng đủ 12 bảng), `SELECT code, title, status FROM cases;` để xem hồ sơ mẫu, `\q` để thoát.
+
+> *Lưu ý về bộ ảnh minh họa bên dưới: các ảnh được chụp ngày 21/11/2026 ở phiên bản khởi đầu (chưa bật JWT và còn dùng schema cũ 3 bảng). Kết quả hiện tại sẽ hiển thị màn hình đăng nhập, 12 bảng trong DB và 14 API có biểu tượng khóa trên Swagger.*
 
 ### Ảnh mẫu kết quả đúng
-Ảnh chụp lúc kiểm tra thực tế trên bản NestJS + Ant Design (Windows 11, Docker 29.9.3, chạy bằng `docker compose up -d --build`, ngày 21/11/2026). Kết quả trên máy bạn phải tương tự.
+Ảnh chụp lúc kiểm tra thực tế trên bản NestJS + Ant Design (Windows 11, Docker 29.9.3, chạy bằng `docker compose up -d --build`, ngày 21/11/2026).
 
 **Kết nối database thành công:** `qlhs_db` ở trạng thái `healthy`, log backend báo `[DB] Kết nối PostgreSQL thành công`, database có 3 bảng và dữ liệu mẫu.
 
@@ -354,8 +370,8 @@ git stash pop      # lấy lại thay đổi
 | Chỉ code trong `src/` | Không cần làm gì, tự reload | Không cần làm gì, tự reload |
 | `package.json` (thêm/bớt thư viện) | `docker compose up -d --build -V` | `npm install` trong `backend/` hoặc `frontend/` |
 | `Dockerfile` hoặc `docker-compose.yml` | `docker compose up -d --build` | `docker compose up -d db` |
-| `.env.example` (có biến mới) | Chép biến mới từ `.env.example` sang `.env` của bạn | Giống Cách A |
-| `database/init/*.sql` (schema mới) | Tạo lại DB, xem [mục 9.3](#93-tạo-lại-database-từ-đầu-xóa-toàn-bộ-dữ-liệu) | Tạo lại DB, xem mục 9.3 |
+| `.env.example` (có biến mới) | Chép biến mới từ `.env.example` sang `.env`, rồi chạy `docker compose up -d` để container nhận biến mới | Chép biến mới sang `.env` rồi khởi động lại backend/frontend |
+| `database/init/*.sql` (schema mới) | Sao lưu nếu cần rồi xử lý/tạo lại DB, xem [mục 9.3](#93-xử-lý-database-cũ-và-tạo-lại-database-từ-đầu-xóa-toàn-bộ-dữ-liệu) | Sao lưu nếu cần rồi xử lý/tạo lại DB, xem mục 9.3 |
 
 > **Vì sao cần `-V`?** Thư viện (`node_modules`) trong container nằm trên một volume riêng. Cờ `-V` tạo lại volume này để cài đúng thư viện mới. Thiếu cờ này sẽ gặp lỗi `Cannot find module ...`.
 
@@ -412,7 +428,8 @@ Nếu có xung đột (conflict), sửa các file bị đánh dấu rồi `git a
 ```bash
 docker compose stop        # dừng, giữ container
 docker compose start       # chạy lại
-docker compose restart backend   # khởi động lại 1 service
+docker compose restart backend   # khởi động lại 1 service (không nạp lại thay đổi từ .env)
+docker compose up -d backend     # tạo lại container để áp dụng thay đổi trong .env
 ```
 
 ### 9.2. Tắt hẳn (giữ dữ liệu)
@@ -421,13 +438,31 @@ docker compose down
 ```
 Dữ liệu database vẫn nằm trong volume `pgdata`. Lần sau `docker compose up -d` là có lại.
 
-### 9.3. Tạo lại database từ đầu (xóa toàn bộ dữ liệu)
-Các file `database/init/*.sql` **chỉ chạy một lần** khi database còn trống. Khi schema thay đổi, cần xóa volume để chạy lại:
-```bash
-docker compose down -v
-docker compose up -d --build
-```
-> **Cảnh báo:** `-v` xóa toàn bộ dữ liệu bạn đã nhập vào database trên máy mình.
+### 9.3. Xử lý database cũ và tạo lại database từ đầu (xóa toàn bộ dữ liệu)
+Các file trong `database/init/` (`01_schema.sql`, `02_seed.sql`, `03_cases_indexes.sql`) **chỉ tự chạy đúng một lần** khi volume `pgdata` còn trống.
+
+- **Chỉ pull code FE/BE, không đổi schema:** chạy `docker compose up -d` (không thêm `-v`) để giữ nguyên dữ liệu.
+- **Đổi nhầm `DB_USER` / `DB_PASSWORD` / `DB_NAME` trong `.env`:** đổi lại đúng giá trị cũ rồi chạy `docker compose up -d` (tránh mất dữ liệu).
+- **Schema thay đổi nhỏ (ví dụ thiếu index từ `03_cases_indexes.sql`):** kiểm tra bằng `\dt`, `\di` trong `psql` và thống nhất với nhóm chạy bổ sung đúng script SQL cần thiết thay vì xóa volume.
+- **Database kiểm thử có thể xóa và cần tạo lại sạch từ đầu:**
+
+  > **Cảnh báo:** `docker compose down -v` **xóa toàn bộ dữ liệu** trong volume `pgdata` của project (gồm cả hồ sơ đã tạo). **Hãy sao lưu trước** nếu còn dữ liệu cần giữ:
+
+  ```bash
+  docker compose exec db pg_dump -U postgres -d quanly_hoso -f /tmp/backup_quanly_hoso.sql
+  docker compose cp db:/tmp/backup_quanly_hoso.sql ./backup_quanly_hoso.sql
+  ```
+
+  *(Thay `postgres` / `quanly_hoso` bằng `DB_USER` / `DB_NAME` trong `.env` nếu đã đổi. Cách này tránh lỗi mã hóa UTF-16 khi dùng dấu `>` trên PowerShell 5.1; không commit file `.sql` sao lưu lên Git và nhớ xóa sau khi xong.)*
+
+  Sau khi đã sao lưu (hoặc chắc chắn có thể bỏ dữ liệu cũ), tạo lại database sạch:
+
+  ```bash
+  docker compose down -v
+  docker compose up -d --build
+  ```
+
+  Chờ `qlhs_db` báo `healthy` (`docker compose ps db`), rồi kiểm tra lại bằng `\dt` và `SELECT code, title, status FROM cases;`. Nếu cần khôi phục lại từ bản sao lưu (chỉ khi tương thích schema): với DB mới đã tự chạy `01_schema.sql` và `02_seed.sql`, không nạp đè trực tiếp toàn bộ dump mà chỉ khôi phục chọn lọc dữ liệu (hoặc dùng `pg_dump --clean --if-exists` khi giữ nguyên schema cũ).
 
 ---
 
@@ -440,7 +475,9 @@ docker compose up -d --build
 | `required variable ... is missing a value` | Chưa có file `.env` hoặc thiếu biến | `cp .env.example .env`, hoặc chép biến còn thiếu từ `.env.example` |
 | `/api/health` trả `ECONNREFUSED` | Database chưa chạy hoặc sai host/cổng | `docker compose ps` để xem `qlhs_db`. Với Cách B kiểm tra `DB_HOST=localhost` và `DB_PORT` trong `.env` |
 | `password authentication failed` | Đổi `DB_USER` / `DB_PASSWORD` sau khi DB đã khởi tạo | Mật khẩu chỉ áp dụng lúc tạo DB lần đầu. Đổi lại như cũ hoặc tạo lại DB (mục 9.3) |
-| `relation "vu_viec" does not exist` | DB được tạo trước khi có file schema | Tạo lại DB (mục 9.3) |
+| `relation "cases" does not exist` (hoặc bảng cũ `vu_viec`) | DB cũ được tạo trước khi cập nhật schema mới | Sao lưu nếu cần rồi xử lý hoặc tạo lại DB (mục 9.3) |
+| `[CẤU HÌNH] Không thể khởi động backend: cấu hình JWT không hợp lệ.` | `JWT_SECRET` ngắn hơn 32 ký tự hoặc `JWT_EXPIRES_IN` sai định dạng | Sửa `JWT_SECRET` (chuỗi ngẫu nhiên ≥ 32 ký tự) và `JWT_EXPIRES_IN` (số giây hoặc `s`/`m`/`h`/`d`) trong `.env`, rồi chạy `docker compose up -d backend` (Cách A) hoặc chạy lại `npm run dev` (Cách B) |
+| `401 Unauthorized` khi gọi `/api/cases` hoặc API nghiệp vụ | Backend đã bật `JwtAuthGuard` toàn cục nhưng request thiếu hoặc hết hạn Bearer JWT | Đăng nhập qua `POST /api/auth/login` lấy `access_token` mới rồi dán vào **Authorize** trên Swagger (không kèm tiền tố `Bearer`) hoặc gửi header `Authorization: Bearer <access_token>` |
 | `Cannot find module '...'` trong container | Có thư viện mới sau khi pull | `docker compose up -d --build -V` |
 | Giao diện báo `Không kết nối được API` | Backend chưa chạy, hoặc (Cách B) cổng trong `VITE_API_URL` khác `PORT` | Kiểm tra http://localhost:5000/api/health, xem log `docker compose logs backend` |
 | Sửa code nhưng không tự reload | File watcher trên Windows | Đã bật `usePolling` cho Vite. Nếu vẫn không được, chạy `docker compose restart frontend` (hoặc `backend`) |

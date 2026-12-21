@@ -227,8 +227,13 @@ docker compose logs --tail 80 backend
 ## Cơ sở dữ liệu
 
 - Các file trong `database/init/` **chỉ tự chạy khi volume dữ liệu còn trống**.
+- Khi khởi tạo lần đầu, PostgreSQL chạy `01_schema.sql` để tạo bảng,
+  `02_seed.sql` để nạp dữ liệu mẫu và `03_cases_indexes.sql` để tạo chỉ mục,
+  theo thứ tự tên file.
+- Sau khi khởi động, dùng `docker compose ps db` để xem trạng thái database.
+  Khi database báo `healthy`, có thể kiểm tra kết nối qua `/api/health`.
 - `docker compose down` giữ volume dữ liệu; lần chạy sau không tự nạp lại seed.
-- Nếu DB đã có dữ liệu, không đổi tùy tiện mật khẩu DB hoặc xóa volume để nạp lại seed. Sao lưu dữ liệu và thống nhất cách cập nhật schema/dữ liệu trước.
+- Nếu DB đã có dữ liệu, không đổi tùy tiện mật khẩu DB hoặc xóa volume để nạp lại seed. Sao lưu dữ liệu và thống nhất cách cập nhật schema/dữ liệu trước (xem hướng dẫn sao lưu và xử lý DB cũ tại [docs/HUONG_DAN_CAI_DAT.md mục 9.3](docs/HUONG_DAN_CAI_DAT.md#93-xử-lý-database-cũ-và-tạo-lại-database-từ-đầu-xóa-toàn-bộ-dữ-liệu)).
 - Chỉ khi cần khởi tạo lại **database kiểm thử có thể xóa**, đã sao lưu nếu cần và chắc chắn đang đứng đúng project, mới chạy:
 
   ```bash
@@ -418,6 +423,7 @@ Lệnh `nest g module` tự thêm module mới vào `app.module.ts`. Bên Fronte
 docker compose config --quiet      # Kiểm tra cấu hình
 docker compose ps                  # Xem trạng thái
 docker compose logs -f backend     # Xem log backend
-docker compose restart backend     # Khởi động lại 1 service
+docker compose restart backend     # Khởi động lại 1 service (không nạp lại thay đổi từ .env)
+docker compose up -d backend       # Tạo lại container backend để áp dụng .env mới
 docker compose down                # Dừng (giữ dữ liệu)
 ```
