@@ -6,6 +6,7 @@ import { UsersCoreModule } from '../users/users-core.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { TokenRevocationService } from './token-revocation.service';
 import { APP_GUARD } from '@nestjs/core';
 
 @Module({
@@ -27,12 +28,13 @@ import { APP_GUARD } from '@nestjs/core';
   controllers: [AuthController],
   providers: [
     AuthService,
+    TokenRevocationService,
     JwtAuthGuard,
     {
       provide: APP_GUARD,
       useExisting: JwtAuthGuard,
     },
   ],
-  exports: [JwtModule, JwtAuthGuard, UsersCoreModule],
+  exports: [JwtModule, JwtAuthGuard, TokenRevocationService, UsersCoreModule],
 })
 export class AuthModule {}

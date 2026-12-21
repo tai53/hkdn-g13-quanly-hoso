@@ -216,12 +216,14 @@ lại tài khoản bằng `UsersService.findById(payload.sub)` rồi kiểm tra:
 | Trường hợp | Kết quả |
 |---|---|
 | Thiếu token / sai định dạng / token sai chữ ký / token hết hạn | `401` |
+| Token không có `jti` (cấp trước G13-078) hoặc đã bị thu hồi khi đăng xuất | `401` |
 | Tài khoản không còn tồn tại hoặc `is_active = false` | `401` |
 | Thiếu ít nhất một mã quyền trong `@RequirePermissions(...)` | `403` |
-| Hợp lệ | Gắn `CurrentUserContext` vào `request.user` |
+| Hợp lệ | Gắn `CurrentUserContext` vào `request.user`, nội dung token vào `request.token` |
 
-Payload token: `{ sub: <users.id>, username }`; quyền luôn lấy mới từ DB, không
-lưu trong token. Guard đã được đăng ký toàn cục bằng `APP_GUARD` trong
+Payload token: `{ sub: <users.id>, username, jti }` (`jti` là UUID riêng của từng
+lần đăng nhập, `iat`/`exp` do JWT tự thêm); quyền luôn lấy mới từ DB, không lưu
+trong token. Guard đã được đăng ký toàn cục bằng `APP_GUARD` trong
 `auth.module.ts`; các route công khai (như `login`) dùng `@Public()` tại
 `auth.controller.ts`.
 `@CurrentUser()` chỉ trả `request.user` do guard gắn; nếu không có user đã xác
@@ -232,7 +234,7 @@ thực thì trả `401`, không dùng dữ liệu STUB.
 | Endpoint | Xác thực | Kết quả |
 |---|---|---|
 | `POST /api/auth/login` | Công khai | `200` và `{ access_token, user }`; `user` là `UserRecord`, không có `password_hash` |
-| `POST /api/auth/logout` | Bearer JWT | `200` và `{ "message": "Đăng xuất thành công" }` |
+| `POST /api/auth/logout` | Bearer JWT | `200` và `{ "message": "Đăng xuất thành công" }`; token vừa dùng bị thu hồi |
 | `GET /api/auth/me` | Bearer JWT | `200` và `UserRecord` mới nhất từ DB; tài khoản không tồn tại/bị khóa trả `401` |
 
 Request đăng nhập:
@@ -267,6 +269,12 @@ Thiếu/sai kiểu/chuỗi rỗng trong request trả `400`. User không tồn t
 khẩu sai hoặc tài khoản bị vô hiệu hóa đều trả cùng lỗi `401`:
 `{ "message": "Tên đăng nhập hoặc mật khẩu không đúng" }`; phản hồi không làm
 lộ username có tồn tại hay không.
+
+Thu hồi token (G13-078): logout lưu `jti` của token đang dùng vào bảng
+`revoked_tokens` qua `TokenRevocationService`; `JwtAuthGuard` kiểm tra bảng này ở
+mỗi request cần xác thực. Chỉ phiên vừa đăng xuất mất hiệu lực, các phiên khác
+của cùng tài khoản vẫn dùng được. Dòng của token đã hết hạn được dọn ở lần đăng
+xuất sau. Không lưu token vào database.
 
 Login và logout ghi `LOGIN`/`LOGOUT` vào `audit_logs` với kết quả, user,
 username và IP theo `AuditLogInput`. Schema hiện không có cột chi tiết nguyên

@@ -322,9 +322,9 @@ Mở http://localhost:5173.
    docker exec -it qlhs_db psql -U postgres -d quanly_hoso
    ```
    Thay `postgres` và `quanly_hoso` bằng `DB_USER` và `DB_NAME` trong `.env` nếu bạn đã đổi.
-   Trong `psql`: gõ `\dt` (kỳ vọng đủ 12 bảng), `SELECT code, title, status FROM cases;` để xem hồ sơ mẫu, `\q` để thoát.
+   Trong `psql`: gõ `\dt` (kỳ vọng đủ 13 bảng), `SELECT code, title, status FROM cases;` để xem hồ sơ mẫu, `\q` để thoát.
 
-> *Lưu ý về bộ ảnh minh họa bên dưới: các ảnh được chụp ngày 21/11/2026 ở phiên bản khởi đầu (chưa bật JWT và còn dùng schema cũ 3 bảng). Kết quả hiện tại sẽ hiển thị màn hình đăng nhập, 12 bảng trong DB và 14 API có biểu tượng khóa trên Swagger.*
+> *Lưu ý về bộ ảnh minh họa bên dưới: các ảnh được chụp ngày 21/11/2026 ở phiên bản khởi đầu (chưa bật JWT và còn dùng schema cũ 3 bảng). Kết quả hiện tại sẽ hiển thị màn hình đăng nhập, 13 bảng trong DB và 14 API có biểu tượng khóa trên Swagger.*
 
 ### Ảnh mẫu kết quả đúng
 Ảnh chụp lúc kiểm tra thực tế trên bản NestJS + Ant Design (Windows 11, Docker 29.9.3, chạy bằng `docker compose up -d --build`, ngày 21/11/2026).
@@ -439,11 +439,15 @@ docker compose down
 Dữ liệu database vẫn nằm trong volume `pgdata`. Lần sau `docker compose up -d` là có lại.
 
 ### 9.3. Xử lý database cũ và tạo lại database từ đầu (xóa toàn bộ dữ liệu)
-Các file trong `database/init/` (`01_schema.sql`, `02_seed.sql`, `03_cases_indexes.sql`) **chỉ tự chạy đúng một lần** khi volume `pgdata` còn trống.
+Các file trong `database/init/` (`01_schema.sql`, `02_seed.sql`, `03_cases_indexes.sql`, `04_revoked_tokens.sql`) **chỉ tự chạy đúng một lần** khi volume `pgdata` còn trống.
 
 - **Chỉ pull code FE/BE, không đổi schema:** chạy `docker compose up -d` (không thêm `-v`) để giữ nguyên dữ liệu.
 - **Đổi nhầm `DB_USER` / `DB_PASSWORD` / `DB_NAME` trong `.env`:** đổi lại đúng giá trị cũ rồi chạy `docker compose up -d` (tránh mất dữ liệu).
 - **Schema thay đổi nhỏ (ví dụ thiếu index từ `03_cases_indexes.sql`):** kiểm tra bằng `\dt`, `\di` trong `psql` và thống nhất với nhóm chạy bổ sung đúng script SQL cần thiết thay vì xóa volume.
+- **Thiếu bảng `revoked_tokens` (DB tạo trước G13-078):** đăng nhập được nhưng mọi API khác trả 500, log backend báo `relation "revoked_tokens" does not exist`. Chạy bổ sung một lần, không ảnh hưởng dữ liệu đang có:
+  ```bash
+  docker compose exec db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -f /docker-entrypoint-initdb.d/04_revoked_tokens.sql'
+  ```
 - **Database kiểm thử có thể xóa và cần tạo lại sạch từ đầu:**
 
   > **Cảnh báo:** `docker compose down -v` **xóa toàn bộ dữ liệu** trong volume `pgdata` của project (gồm cả hồ sơ đã tạo). **Hãy sao lưu trước** nếu còn dữ liệu cần giữ:

@@ -82,7 +82,8 @@ hkdn-g13-quanly-hoso/
 │   └── init/
 │       ├── 01_schema.sql     # Khởi tạo cấu trúc database
 │       ├── 02_seed.sql       # Dữ liệu mẫu
-│       └── 03_cases_indexes.sql # Index phục vụ tra cứu hồ sơ
+│       ├── 03_cases_indexes.sql # Index phục vụ tra cứu hồ sơ
+│       └── 04_revoked_tokens.sql # Token đã thu hồi khi đăng xuất
 │
 └── docs/
     ├── HUONG_DAN_CAI_DAT.md  # Hướng dẫn cài đặt, chạy chi tiết
@@ -228,8 +229,14 @@ docker compose logs --tail 80 backend
 
 - Các file trong `database/init/` **chỉ tự chạy khi volume dữ liệu còn trống**.
 - Khi khởi tạo lần đầu, PostgreSQL chạy `01_schema.sql` để tạo bảng,
-  `02_seed.sql` để nạp dữ liệu mẫu và `03_cases_indexes.sql` để tạo chỉ mục,
-  theo thứ tự tên file.
+  `02_seed.sql` để nạp dữ liệu mẫu, `03_cases_indexes.sql` để tạo chỉ mục và
+  `04_revoked_tokens.sql` để tạo bảng token đã thu hồi, theo thứ tự tên file.
+- **Database đã tạo trước G13-078** chưa có bảng `revoked_tokens`, mọi API cần đăng nhập sẽ trả 500. Chạy bổ sung một lần (không xóa dữ liệu, chạy lại được):
+
+  ```bash
+  docker compose exec db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -f /docker-entrypoint-initdb.d/04_revoked_tokens.sql'
+  ```
+
 - Sau khi khởi động, dùng `docker compose ps db` để xem trạng thái database.
   Khi database báo `healthy`, có thể kiểm tra kết nối qua `/api/health`.
 - `docker compose down` giữ volume dữ liệu; lần chạy sau không tự nạp lại seed.
@@ -306,7 +313,7 @@ Chỉ sử dụng dữ liệu giả lập khi kiểm thử.
 
 ### 4. Đăng xuất
 
-Chọn biểu tượng tài khoản ở góc trên bên phải, chọn **Đăng xuất**. Frontend xóa token lưu trên trình duyệt và quay về màn hình đăng nhập. Khi tải lại trang, frontend gọi API `/api/auth/me` để kiểm tra phiên nếu còn token.
+Chọn biểu tượng tài khoản ở góc trên bên phải, chọn **Đăng xuất**. Backend thu hồi token của phiên hiện tại, frontend xóa token lưu trên trình duyệt và quay về màn hình đăng nhập. Khi tải lại trang, frontend gọi API `/api/auth/me` để kiểm tra phiên nếu còn token.
 
 ## Xác thực và phân quyền API
 
@@ -315,7 +322,7 @@ Backend đăng ký `JwtAuthGuard` toàn cục bằng `APP_GUARD` trong `AuthModu
 - API công khai: `GET /api/health` và `POST /api/auth/login`.
 - API cần xác thực: gửi access token trong header `Authorization`.
 - API cần quyền nghiệp vụ: kiểm tra thêm quyền bằng `@RequirePermissions(...)` (cần đủ các quyền được khai báo).
-- `401 Unauthorized`: thiếu token, token không hợp lệ/hết hạn hoặc tài khoản không còn được xác thực.
+- `401 Unauthorized`: thiếu token, token không hợp lệ/hết hạn/đã bị thu hồi khi đăng xuất hoặc tài khoản không còn được xác thực.
 - `403 Forbidden`: đã xác thực nhưng không có quyền thực hiện chức năng.
 
 Định dạng header khi gọi API bằng Postman hoặc HTTP client:
@@ -334,7 +341,7 @@ Hiện có **14 REST API: 2 public, 12 yêu cầu JWT**. Các phương thức, e
 |---|---|---|---|
 | GET | `/api/health` | Public | Kiểm tra API và kết nối DB |
 | POST | `/api/auth/login` | Public | Đăng nhập; trả `access_token` và `user` |
-| POST | `/api/auth/logout` | JWT | Ghi nhận đăng xuất |
+| POST | `/api/auth/logout` | JWT | Đăng xuất: thu hồi token đang dùng và ghi nhật ký |
 | GET | `/api/auth/me` | JWT | Thông tin và quyền người dùng hiện tại |
 | GET | `/api/users` | JWT + `USER_ROLE_MANAGE` | Danh sách tài khoản, phân trang |
 | POST | `/api/users` | JWT + `USER_ROLE_MANAGE` | Tạo tài khoản |
@@ -397,7 +404,7 @@ Nếu nhận 401, kiểm tra dòng header `Authorization` trong phần Curl củ
 
 ### 4. Kết thúc phiên kiểm thử
 
-Có thể gọi `POST /api/auth/logout` để ghi nhật ký đăng xuất, sau đó xóa token khỏi Swagger bằng **Authorize → Logout → Close**. Backend hiện không thu hồi JWT đã cấp khi logout; token đã được sao chép có thể còn hiệu lực đến khi hết hạn nếu tài khoản và khóa ký vẫn hợp lệ. Không đưa token vào ảnh minh chứng, log chia sẻ hoặc repository.
+Gọi `POST /api/auth/logout` để thu hồi token đang dùng và ghi nhật ký đăng xuất, sau đó xóa token khỏi Swagger bằng **Authorize → Logout → Close**. Sau khi đăng xuất, gọi lại API bằng token đó sẽ nhận 401; token của các phiên đăng nhập khác vẫn dùng được. Token chưa đăng xuất còn hiệu lực đến khi hết hạn. Không đưa token vào ảnh minh chứng, log chia sẻ hoặc repository.
 
 ## Thêm một module nghiệp vụ mới (Backend)
 Tham khảo cấu trúc `backend/src/modules/cases/`. Module mới mặc định được JWT guard toàn cục bảo vệ; khai báo quyền phù hợp bằng `@RequirePermissions(...)`, chỉ dùng `@Public()` khi API thực sự cần công khai:

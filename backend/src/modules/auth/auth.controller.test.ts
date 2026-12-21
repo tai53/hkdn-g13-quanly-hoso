@@ -9,11 +9,11 @@ import {
   ROUTE_ARGS_METADATA,
 } from '@nestjs/common/constants';
 import { describe, it } from 'node:test';
-import { Request } from 'express';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { CurrentUser, IS_PUBLIC_KEY, PERMISSIONS_KEY } from './auth.decorators';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { AuthenticatedRequest, JwtPayload } from './auth.types';
 
 describe('AuthController', () => {
   it('@CurrentUser reads request.user and rejects requests without an authenticated user', () => {
@@ -99,15 +99,15 @@ describe('AuthController', () => {
     );
   });
 
-  it('passes request IP to login and logout and delegates current user lookup', async () => {
+  it('passes request IP to login, the current token to logout and delegates current user lookup', async () => {
     const calls: unknown[][] = [];
     const authService = {
       async login(dto: unknown, ip: unknown) {
         calls.push(['login', dto, ip]);
         return { access_token: 'signed-token', user: { username: 'admin' } };
       },
-      async logout(user: unknown, ip: unknown) {
-        calls.push(['logout', user, ip]);
+      async logout(user: unknown, token: unknown, ip: unknown) {
+        calls.push(['logout', user, token, ip]);
         return { message: 'Đăng xuất thành công' };
       },
       async getCurrentUser(user: unknown) {
@@ -125,7 +125,13 @@ describe('AuthController', () => {
       role_code: 'SYSTEM_ADMIN',
       permissions: ['USER_ROLE_MANAGE'],
     };
-    const request = { ip: '127.0.0.1' } as Request;
+    const token: JwtPayload = {
+      sub: user.id,
+      username: user.username,
+      jti: '0b0f7b1e-6c55-4c38-9d3e-2f1f5c1a7801',
+      exp: 1_800_000_000,
+    };
+    const request = { ip: '127.0.0.1', token } as AuthenticatedRequest;
 
     assert.deepEqual(await controller.login(dto, request), {
       access_token: 'signed-token',
@@ -137,7 +143,7 @@ describe('AuthController', () => {
     assert.deepEqual(await controller.me(user), { username: 'admin' });
     assert.deepEqual(calls, [
       ['login', dto, '127.0.0.1'],
-      ['logout', user, '127.0.0.1'],
+      ['logout', user, token, '127.0.0.1'],
       ['me', user],
     ]);
   });

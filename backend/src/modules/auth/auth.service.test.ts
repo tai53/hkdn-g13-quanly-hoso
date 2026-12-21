@@ -10,7 +10,9 @@ import { hashPassword } from '../users/password.util';
 import { UsersService } from '../users/users.service';
 import { AuthUserRecord, UserRecord } from '../users/users.types';
 import { AuthService } from './auth.service';
+import { JwtPayload } from './auth.types';
 import { LoginDto } from './login.dto';
+import { TokenRevocationService } from './token-revocation.service';
 
 const SECRET = 'g13-059-unit-test-secret-that-is-at-least-32-characters';
 const jwt = new JwtService({
@@ -51,6 +53,7 @@ function makeService(options: {
   userRecord?: UserRecord | null;
 } = {}) {
   const audits: AuditLogInput[] = [];
+  const revoked: JwtPayload[] = [];
   const usersService = {
     async findByUsername() {
       return options.authUser ?? null;
@@ -65,9 +68,16 @@ function makeService(options: {
     },
   } as unknown as AuditLogsService;
 
+  const tokenRevocation = {
+    async revoke(token: JwtPayload) {
+      revoked.push(token);
+    },
+  } as unknown as TokenRevocationService;
+
   return {
-    service: new AuthService(usersService, auditLogsService, jwt),
+    service: new AuthService(usersService, auditLogsService, jwt, tokenRevocation),
     audits,
+    revoked,
   };
 }
 
@@ -88,9 +98,11 @@ describe('AuthService', () => {
     assert.deepEqual(payload, {
       sub: '33333333-3333-3333-3333-333333333304',
       username: 'admin',
+      jti: payload.jti,
       iat: payload.iat,
       exp: payload.exp,
     });
+    assert.match(payload.jti, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
     assert.equal(result.user.role_code, 'SYSTEM_ADMIN');
     assert.deepEqual(result.user.permissions, ['AUDIT_LOG_VIEW', 'USER_ROLE_MANAGE']);
     assert.equal('password_hash' in result.user, false);
@@ -102,6 +114,19 @@ describe('AuthService', () => {
       result: 'SUCCESS',
       ip_address: '127.0.0.1',
     }]);
+  });
+
+  it('each login gets its own jti so sessions can be revoked independently', async () => {
+    const passwordHash = await hashPassword('Test@1234');
+    const { service } = makeService({
+      authUser: makeAuthUser(passwordHash),
+      userRecord: makeUserRecord(),
+    });
+    const credentials = { username: 'admin', password: 'Test@1234' };
+
+    const first = await jwt.verifyAsync<JwtPayload>((await service.login(credentials, null)).access_token);
+    const second = await jwt.verifyAsync<JwtPayload>((await service.login(credentials, null)).access_token);
+    assert.notEqual(first.jti, second.jti);
   });
 
   it('login rejects an unknown username without disclosing whether the account exists', async () => {
@@ -156,9 +181,15 @@ describe('AuthService', () => {
     assert.equal(audits[0].result, 'FAILED');
   });
 
-  it('logout returns the standard message and records a success audit', async () => {
-    const { service, audits } = makeService();
+  it('logout revokes the current token, returns the standard message and records a success audit', async () => {
+    const { service, audits, revoked } = makeService();
     const user = makeUserRecord();
+    const token: JwtPayload = {
+      sub: user.id,
+      username: user.username,
+      jti: '0b0f7b1e-6c55-4c38-9d3e-2f1f5c1a7801',
+      exp: 1_800_000_000,
+    };
 
     assert.deepEqual(
       await service.logout({
@@ -168,9 +199,10 @@ describe('AuthService', () => {
         role_id: user.role_id,
         role_code: user.role_code,
         permissions: user.permissions,
-      }, '127.0.0.2'),
+      }, token, '127.0.0.2'),
       { message: 'Đăng xuất thành công' },
     );
+    assert.deepEqual(revoked, [token]);
     assert.equal(audits[0].action, 'LOGOUT');
     assert.equal(audits[0].result, 'SUCCESS');
     assert.equal(audits[0].user_id, user.id);

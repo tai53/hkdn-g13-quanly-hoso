@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
 import * as assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
@@ -10,6 +11,7 @@ import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter'
 import { DatabaseService } from '../../database/database.service';
 import { AuthModule } from '../auth/auth.module';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { TokenRevocationService } from '../auth/token-revocation.service';
 import { verifyPassword } from './password.util';
 import { UsersService } from './users.service';
 
@@ -122,11 +124,13 @@ describe('UsersService <-> AuthModule & Users HTTP API (PostgreSQL integration)'
       sub: '33333333-3333-3333-3333-333333333304',
       username: 'admin',
       roleCode: 'SYSTEM_ADMIN',
+      jti: randomUUID(),
     });
     const nonAdminToken = await jwtService.signAsync({
       sub: '33333333-3333-3333-3333-333333333301',
       username: 'tiepnhan01',
       roleCode: 'INTAKE_OFFICER',
+      jti: randomUUID(),
     });
 
     await db.query(`DELETE FROM users WHERE username IN ($1, $2)`, [tempUsername, renamedUsername]);
@@ -311,11 +315,13 @@ describe('UsersService <-> AuthModule & Users HTTP API (PostgreSQL integration)'
       sub: adminId,
       username: 'admin',
       roleCode: 'SYSTEM_ADMIN',
+      jti: randomUUID(),
     });
     const nonAdminToken = await jwtService.signAsync({
       sub: '33333333-3333-3333-3333-333333333301',
       username: 'tiepnhan01',
       roleCode: 'INTAKE_OFFICER',
+      jti: randomUUID(),
     });
 
     await db.query(`DELETE FROM users WHERE username = $1`, [tempUsername]);
@@ -343,8 +349,14 @@ describe('UsersService <-> AuthModule & Users HTTP API (PostgreSQL integration)'
         sub: created.id,
         username: tempUsername,
         roleCode: 'INTAKE_OFFICER',
+        jti: randomUUID(),
       });
-      const guard = new JwtAuthGuard(app.get(Reflector), jwtService, usersServiceFromAuth);
+      const guard = new JwtAuthGuard(
+        app.get(Reflector),
+        jwtService,
+        usersServiceFromAuth,
+        app.get(TokenRevocationService),
+      );
       const makeCtx = (token: string) =>
         ({
           getHandler: () => UsersService,

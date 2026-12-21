@@ -292,3 +292,25 @@ test('IT-22 POST /auth/logout: 200 và ghi nhật ký LOGOUT', async () => {
   });
   assert.equal(logs.body.items[0]?.action, 'LOGOUT');
 });
+
+test('IT-23 Token đã đăng xuất bị thu hồi: gọi API nào cũng trả 401 (G13-078)', async () => {
+  for (const [method, path] of [
+    ['GET', '/auth/me'],
+    ['GET', '/cases'],
+    ['POST', '/auth/logout'],
+  ]) {
+    const res = await api(method, path, { token: ctx.intakeToken });
+    assert.equal(res.status, 401, `${method} ${path} phải trả 401, nhận ${res.status}`);
+    assert.equal(res.body.message, 'Phiên đăng nhập đã kết thúc, vui lòng đăng nhập lại');
+  }
+});
+
+test('IT-24 Đăng xuất một phiên không ảnh hưởng phiên khác của cùng tài khoản (G13-078)', async () => {
+  // Hai lần đăng nhập liên tiếp, có thể trong cùng một giây: token vẫn phải khác nhau.
+  const [first, second] = [await loginOk('tiepnhan01'), await loginOk('tiepnhan01')];
+  assert.notEqual(first, second);
+
+  assert.equal((await api('POST', '/auth/logout', { token: first })).status, 200);
+  assert.equal((await api('GET', '/auth/me', { token: first })).status, 401);
+  assert.equal((await api('GET', '/auth/me', { token: second })).status, 200);
+});

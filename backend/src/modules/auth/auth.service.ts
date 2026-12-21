@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
@@ -5,7 +6,9 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuthUserRecord, UserRecord } from '../users/users.types';
 import { UsersService } from '../users/users.service';
 import { verifyPassword } from '../users/password.util';
+import { JwtPayload } from './auth.types';
 import { LoginDto } from './login.dto';
+import { TokenRevocationService } from './token-revocation.service';
 
 export interface LoginResponse {
   access_token: string;
@@ -20,6 +23,7 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly auditLogsService: AuditLogsService,
     private readonly jwtService: JwtService,
+    private readonly tokenRevocation: TokenRevocationService,
   ) {}
 
   async login(dto: LoginDto, ipAddress: string | null): Promise<LoginResponse> {
@@ -53,6 +57,7 @@ export class AuthService {
     const accessToken = await this.jwtService.signAsync({
       sub: currentUser.id,
       username: currentUser.username,
+      jti: randomUUID(),
     });
 
     await this.auditLogsService.log({
@@ -70,10 +75,13 @@ export class AuthService {
     };
   }
 
+  /** Thu hồi token đang dùng rồi ghi nhật ký; các phiên đăng nhập khác của tài khoản vẫn dùng được. */
   async logout(
     user: CurrentUserContext,
+    token: JwtPayload,
     ipAddress: string | null,
   ): Promise<{ message: string }> {
+    await this.tokenRevocation.revoke(token);
     await this.auditLogsService.log({
       user_id: user.id,
       username: user.username,
