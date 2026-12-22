@@ -225,10 +225,19 @@ describe('CasesService.findOne – GET /cases/:id (G13-061)', () => {
     assert.match(related.find((c) => c.sql.includes('FROM attachments'))!.sql, /is_removed = FALSE/);
   });
 
-  it('không tìm thấy: 404, không truy vấn dữ liệu liên quan, ghi nhật ký VIEW FAILED', async () => {
+  it('không tìm thấy: 404 với thông báo cố định không chứa chuỗi nhập, không truy vấn dữ liệu liên quan, ghi nhật ký VIEW FAILED', async () => {
     const { service, calls, auditCalls } = createFakes({ caseExists: false });
+    const maliciousInput = `' OR 1=1--`;
 
-    await assert.rejects(service.findOne('HS-2026-9999', ACTOR, IP), NotFoundException);
+    await assert.rejects(
+      service.findOne(maliciousInput, ACTOR, IP),
+      (err: unknown) => {
+        assert.ok(err instanceof NotFoundException);
+        assert.equal(err.message, 'Không tìm thấy hồ sơ vụ việc');
+        assert.equal(err.message.includes(maliciousInput), false);
+        return true;
+      },
+    );
 
     assert.equal(calls.length, 1);
     assert.deepEqual(auditCalls.map((a) => [a.action, a.result, a.case_id]), [['VIEW', 'FAILED', null]]);
