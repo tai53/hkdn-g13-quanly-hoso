@@ -89,7 +89,9 @@ export default function App() {
   if (checkingSession) {
     return (
       <div className="session-loading">
-        <Spin tip="Đang kiểm tra phiên đăng nhập..." />
+        <Spin tip="Đang kiểm tra phiên đăng nhập...">
+          <div className="session-loading-box" />
+        </Spin>
       </div>
     );
   }
