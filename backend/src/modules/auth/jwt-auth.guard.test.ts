@@ -9,9 +9,11 @@ import { UserRecord } from '../users/users.types';
 import { IS_PUBLIC_KEY, PERMISSIONS_KEY } from './auth.decorators';
 import { AuthenticatedRequest } from './auth.types';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { TokenRevocationService } from './token-revocation.service';
 
 const SECRET = 'secret_dung_cho_unit_test_toi_thieu_32_ky_tu';
 const USER_ID = '33333333-3333-3333-3333-333333333301';
+const JTI = '0b0f7b1e-6c55-4c38-9d3e-2f1f5c1a7801';
 
 const jwt = new JwtService({
   secret: SECRET,
@@ -34,7 +36,7 @@ function makeUser(overrides: Partial<UserRecord> = {}): UserRecord {
   };
 }
 
-function makeGuard(user: UserRecord | null = makeUser()) {
+function makeGuard(user: UserRecord | null = makeUser(), revokedJtis: string[] = []) {
   const findByIdCalls: string[] = [];
   const usersService = {
     async findById(id: string) {
@@ -42,7 +44,12 @@ function makeGuard(user: UserRecord | null = makeUser()) {
       return user;
     },
   } as unknown as UsersService;
-  return { guard: new JwtAuthGuard(new Reflector(), jwt, usersService), findByIdCalls };
+  const tokenRevocation = {
+    async isRevoked(jti: string) {
+      return revokedJtis.includes(jti);
+    },
+  } as unknown as TokenRevocationService;
+  return { guard: new JwtAuthGuard(new Reflector(), jwt, usersService, tokenRevocation), findByIdCalls };
 }
 
 interface RouteMeta {
@@ -68,7 +75,7 @@ function makeContext(authorization: string | undefined, meta: RouteMeta = {}) {
   return { context, request };
 }
 
-async function bearer(payload: object = { sub: USER_ID, username: 'tiepnhan01' }) {
+async function bearer(payload: object = { sub: USER_ID, username: 'tiepnhan01', jti: JTI }) {
   return `Bearer ${await jwt.signAsync(payload)}`;
 }
 
@@ -132,9 +139,29 @@ describe('JwtAuthGuard (unit)', () => {
 
   it('401 khi payload thiếu sub', async () => {
     const { guard, findByIdCalls } = makeGuard();
-    const header = await bearer({ username: 'tiepnhan01' });
+    const header = await bearer({ username: 'tiepnhan01', jti: JTI });
     await expectReject(guard.canActivate(makeContext(header).context), UnauthorizedException, 'Token không hợp lệ');
     assert.equal(findByIdCalls.length, 0);
+  });
+
+  it('401 khi token thiếu jti hoặc jti không phải UUID (không thể thu hồi được)', async () => {
+    const { guard, findByIdCalls } = makeGuard();
+    for (const payload of [{ sub: USER_ID }, { sub: USER_ID, jti: 'khong-phai-uuid' }]) {
+      const header = await bearer(payload);
+      await expectReject(guard.canActivate(makeContext(header).context), UnauthorizedException, 'Token không hợp lệ');
+    }
+    assert.equal(findByIdCalls.length, 0);
+  });
+
+  it('401 khi token đã bị thu hồi; token khác của cùng tài khoản vẫn dùng được', async () => {
+    const { guard } = makeGuard(makeUser(), [JTI]);
+    const { context, request } = makeContext(await bearer());
+    await expectReject(guard.canActivate(context), UnauthorizedException, 'Phiên đăng nhập đã kết thúc');
+    assert.equal(request.user, undefined);
+    assert.equal(request.token, undefined);
+
+    const otherSession = await bearer({ sub: USER_ID, username: 'tiepnhan01', jti: JTI.replace(/1$/, '2') });
+    assert.equal(await guard.canActivate(makeContext(otherSession).context), true);
   });
 
   it('401 khi tài khoản không còn tồn tại', async () => {
@@ -168,6 +195,8 @@ describe('JwtAuthGuard (unit)', () => {
       role_code: 'INTAKE_OFFICER',
       permissions: ['CASE_CREATE', 'CASE_VIEW'],
     });
+    assert.equal(request.token?.jti, JTI);
+    assert.equal(typeof request.token?.exp, 'number');
   });
 
   it('route không khai báo quyền: chỉ cần đăng nhập hợp lệ', async () => {

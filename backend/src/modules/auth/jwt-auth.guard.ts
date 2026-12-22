@@ -7,12 +7,14 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { isUUID } from 'class-validator';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { PermissionCode } from '../../common/types/permission-code.type';
 import { UsersService } from '../users/users.service';
 import { UserRecord } from '../users/users.types';
 import { IS_PUBLIC_KEY, PERMISSIONS_KEY } from './auth.decorators';
 import { AuthenticatedRequest, JwtPayload } from './auth.types';
+import { TokenRevocationService } from './token-revocation.service';
 
 /**
  * Guard xác thực + phân quyền (G13-052).
@@ -21,9 +23,11 @@ import { AuthenticatedRequest, JwtPayload } from './auth.types';
  *   1. Route có @Public() → cho qua, không cần token.
  *   2. Header "Authorization: Bearer <token>" → thiếu/sai định dạng: 401.
  *   3. Xác minh chữ ký và hạn token bằng JWT_SECRET → sai/hết hạn: 401.
- *   4. Tải lại tài khoản từ DB theo payload.sub → không còn tồn tại hoặc bị khóa (is_active = false): 401.
- *   5. So quyền với @RequirePermissions(...) (phải có ĐỦ tất cả mã quyền) → thiếu: 403.
- * Qua hết: gắn CurrentUserContext vào request.user để @CurrentUser() đọc.
+ *   4. Token đã bị thu hồi khi đăng xuất (G13-078) → 401.
+ *   5. Tải lại tài khoản từ DB theo payload.sub → không còn tồn tại hoặc bị khóa (is_active = false): 401.
+ *   6. So quyền với @RequirePermissions(...) (phải có ĐỦ tất cả mã quyền) → thiếu: 403.
+ * Qua hết: gắn CurrentUserContext vào request.user để @CurrentUser() đọc,
+ * và nội dung token vào request.token để POST /auth/logout thu hồi đúng token đang dùng.
  *
  * Đã đăng ký toàn cục bằng APP_GUARD trong AuthModule.
  * Route công khai phải khai báo @Public().
@@ -35,6 +39,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly jwtService: JwtService,
     private readonly usersService: UsersService,
+    private readonly tokenRevocation: TokenRevocationService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -45,10 +50,12 @@ export class JwtAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = this.extractBearerToken(request);
     const payload = await this.verifyToken(token);
+    await this.assertNotRevoked(payload);
     const user = await this.loadActiveUser(payload.sub);
     this.assertHasPermissions(user, this.getRequiredPermissions(context));
 
     request.user = this.toCurrentUser(user);
+    request.token = payload;
     return true;
   }
 
@@ -91,10 +98,18 @@ export class JwtAuthGuard implements CanActivate {
         name === 'TokenExpiredError' ? 'Phiên đăng nhập đã hết hạn' : 'Token không hợp lệ',
       );
     }
-    if (typeof payload?.sub !== 'string' || payload.sub.length === 0) {
+    // Thiếu jti (token cấp trước G13-078) thì không thể thu hồi được nên cũng từ chối: đăng nhập lại để lấy token mới.
+    if (typeof payload?.sub !== 'string' || payload.sub.length === 0 || !isUUID(payload.jti)) {
       throw new UnauthorizedException('Token không hợp lệ');
     }
     return payload as JwtPayload;
+  }
+
+  /** Token đã đăng xuất → 401, dù chữ ký và hạn vẫn hợp lệ. */
+  private async assertNotRevoked(payload: JwtPayload): Promise<void> {
+    if (await this.tokenRevocation.isRevoked(payload.jti)) {
+      throw new UnauthorizedException('Phiên đăng nhập đã kết thúc, vui lòng đăng nhập lại');
+    }
   }
 
   // ---- Bước 2: tài khoản ----

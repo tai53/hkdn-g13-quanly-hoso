@@ -6,11 +6,13 @@ import {
   HttpStatus,
   Post,
   Req,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { CurrentUser, Public } from './auth.decorators';
+import { AuthenticatedRequest } from './auth.types';
 import { AuthService, LoginResponse } from './auth.service';
 import { LoginDto } from './login.dto';
 import { UserRecord } from '../users/users.types';
@@ -35,9 +37,13 @@ export class AuthController {
   @ApiBearerAuth()
   logout(
     @CurrentUser() user: CurrentUserContext,
-    @Req() request: Request,
+    @Req() request: AuthenticatedRequest,
   ): Promise<{ message: string }> {
-    return this.authService.logout(user, request.ip ?? null);
+    // JwtAuthGuard luôn gắn request.token cùng lúc với request.user.
+    if (!request.token) {
+      throw new UnauthorizedException('Chưa đăng nhập');
+    }
+    return this.authService.logout(user, request.token, request.ip ?? null);
   }
 
   @Get('me')
