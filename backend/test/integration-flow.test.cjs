@@ -216,9 +216,12 @@ test('IT-15 GET /cases/:id theo UUID và theo mã: đủ thông tin cơ bản v�
   }
 });
 
-test('IT-16 GET /cases/:id không tồn tại: 404', async () => {
-  const res = await api('GET', '/cases/HS-1900-9999', { token: ctx.intakeToken });
+test('IT-16 GET /cases/:id không tồn tại: 404 với thông báo cố định', async () => {
+  const missingCode = 'HS-1900-9999';
+  const res = await api('GET', `/cases/${missingCode}`, { token: ctx.intakeToken });
   assert.equal(res.status, 404);
+  assert.equal(res.body.message, 'Không tìm thấy hồ sơ vụ việc');
+  assert.equal(res.body.message.includes(missingCode), false);
 });
 
 test('IT-17 Cán bộ xử lý (có CASE_VIEW) xem được hồ sơ do Cán bộ tiếp nhận tạo', async () => {

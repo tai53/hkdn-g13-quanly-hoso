@@ -103,7 +103,7 @@ export class CasesService {
     const caseItem = await this.findCaseWithAssignee(idOrCode);
     if (!caseItem) {
       await this.logAction(actor, ipAddress, null, 'VIEW', 'FAILED');
-      throw new NotFoundException('Không tìm thấy hồ sơ vụ việc: ' + idOrCode);
+      throw new NotFoundException('Không tìm thấy hồ sơ vụ việc');
     }
 
     const [activities, attachments, subjects, vehicles] = await Promise.all([
