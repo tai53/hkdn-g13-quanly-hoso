@@ -1,92 +1,99 @@
-# G13-084 – Luồng nghiệp vụ hồ sơ vụ việc
+# G13-084 – Phân công và luồng nghiệp vụ hồ sơ
 
-## Phạm vi
+## 1. Tổng quan
 
-Tài liệu mô tả luồng tiếp nhận, phân công, xử lý và theo dõi hồ sơ. Nội dung bao
-gồm người liên quan, phương tiện và tệp đính kèm. Đây là tài liệu đối chiếu cho
-Frontend, Backend và Database. Trạng thái triển khai và kết quả kiểm thử cần được
-nhóm phụ trách xác nhận khi nghiệm thu.
+Tài liệu mô tả phạm vi, kết quả bàn giao và tiêu chí nghiệm thu của bốn phần
+trong G13-084, theo file `Phancong_cbxl.docx` nhóm trưởng cung cấp.
 
-## Đầu vào và đầu ra
+| Phần | Phạm vi | Kết quả mong đợi | Ước lượng | Giai đoạn |
+| --- | --- | --- | --- | --- |
+| M1 – Cases | Xem hồ sơ theo vai trò, ghi diễn biến và xem chi tiết | Mỗi vai trò có màn hình và thông tin phù hợp với phạm vi nghiệp vụ | 5,5 ngày | Tuần 1–2 |
+| M2 – Phân công | Chọn người xử lý, tự nhận, phân công và gỡ phân công | Một hồ sơ chưa phân công chỉ được một người nhận thành công | 4 ngày | Tuần 1–2 |
+| M3 – Subjects/Vehicles | Danh mục người liên quan, phương tiện và liên kết với hồ sơ | Tạo, tra cứu, cập nhật, liên kết và gỡ liên kết được | 6 ngày | Tuần 1–2 |
+| M4 – Attachments | Lưu trữ và quản lý tệp qua MinIO | Tải lên, xem, tải xuống, cập nhật và gỡ tệp khỏi hồ sơ được | 5,5 ngày | Tuần 1–2 |
+| Cả nhóm | Kiểm thử chung, ghi nhận lỗi, tài liệu và demo | Có kết quả nghiệm thu cho từng luồng | 5 ngày | Tuần 3 |
 
-**Đầu vào** gồm yêu cầu nghiệp vụ của nhóm trưởng, luồng hồ sơ hiện có và tiêu
-chí hoàn thành cho từng vai trò, danh mục và tệp đính kèm.
+Tổng ước lượng M1–M4 là 21 ngày công. Các phần có thể làm song song. Tên người
+phụ trách từng phần và ngày thực tế do nhóm xác nhận.
 
-**Đầu ra** là tài liệu thống nhất mô tả các luồng, kết quả mong đợi và các điểm
-cần đối chiếu khi nghiệm thu. Nhóm có thể dùng tài liệu để phân công và kiểm tra
-các phần triển khai liên quan.
+## 2. Quy tắc nghiệp vụ chung
 
-## Công việc cần thực hiện
-
-| # | Công việc tài liệu | Kết quả khi xong |
+| Vai trò | Phạm vi xem | Thao tác nghiệp vụ |
 | --- | --- | --- |
-| 1 | Mô tả luồng tiếp nhận, phân công và tự nhận hồ sơ | Có các bước và kết quả mong đợi khi có hoặc chưa chọn cán bộ xử lý, kể cả khi nhiều người nhận cùng lúc. |
-| 2 | Mô tả luồng xử lý và theo dõi theo vai trò | Có phạm vi xem hồ sơ và các thao tác nghiệp vụ của từng vai trò. |
-| 3 | Mô tả người liên quan và phương tiện | Có quy tắc tạo, cập nhật, liên kết và gỡ liên kết, giữ dữ liệu dùng chung. |
-| 4 | Mô tả vòng đời tệp đính kèm | Có các bước tải lên MinIO, mở, tải xuống và gỡ khỏi hồ sơ, giữ tệp vật lý. |
-| 5 | Lập bảng đối chiếu nghiệm thu | Có kết quả mong đợi cho các luồng và ghi nhận minh chứng khi nhóm kiểm tra. |
+| Cán bộ tiếp nhận | Chỉ hồ sơ mình tạo, kể cả sau khi có người nhận. Không xem diễn biến xử lý. | Tạo hồ sơ, tùy chọn cán bộ xử lý khi tạo. |
+| Cán bộ xử lý | Hồ sơ chưa phân công trong danh sách chung và hồ sơ được giao hoặc đã nhận. | Tự nhận hồ sơ, bổ sung thông tin, diễn biến, người liên quan, phương tiện và tệp trên hồ sơ mình phụ trách. |
+| Người quản lý nghiệp vụ | Danh sách và chi tiết hồ sơ do các cán bộ xử lý phụ trách. | Theo dõi và xem hồ sơ trong phạm vi quản lý. |
+| Quản trị hệ thống | Không mặc định xem hồ sơ nghiệp vụ. | Theo phạm vi quản trị của dự án. |
 
-Phạm vi G13-084 trong tài liệu này là mô tả và đối chiếu nghiệp vụ. Tiến độ triển
-khai chức năng cần được nhóm phụ trách cập nhật khi có kết quả thực tế.
+Các phần dùng chung cần thống nhất kết quả bàn giao trước khi ghép luồng. Khi
+chưa có phần phụ thuộc, nhóm ghi rõ nội dung tạm và người chịu trách nhiệm hoàn
+thiện. Dữ liệu danh mục và tệp vật lý được giữ lại khi chỉ gỡ liên kết khỏi hồ sơ.
 
-## Vai trò và phạm vi nghiệp vụ
+## 3. M1 – Cases, phạm vi hồ sơ và diễn biến
 
-| Vai trò | Phạm vi |
+**Đầu vào** là thông tin hồ sơ, người tạo, người xử lý và yêu cầu theo từng vai trò.
+
+**Đầu ra** là danh sách, chi tiết và diễn biến hồ sơ phù hợp với vai trò. Cán bộ
+tiếp nhận xem được thông tin chung của hồ sơ mình tạo và không xem diễn biến xử lý.
+
+| Công việc | Kết quả mong đợi |
 | --- | --- |
-| Cán bộ tiếp nhận | Tạo hồ sơ, có thể chọn cán bộ xử lý, tra cứu và xem thông tin hồ sơ do mình tạo. Vẫn xem được thông tin hồ sơ sau khi cán bộ xử lý nhận hồ sơ. Không xem diễn biến xử lý. |
-| Cán bộ xử lý | Xem hồ sơ chưa phân công trong danh sách chung và hồ sơ được giao hoặc đã nhận. Bổ sung diễn biến, người liên quan, phương tiện và tệp theo phạm vi công việc. |
-| Người quản lý nghiệp vụ | Xem danh sách và chi tiết hồ sơ do tất cả cán bộ xử lý phụ trách. |
-| Quản trị hệ thống | Không mặc định có quyền xem hồ sơ nghiệp vụ. |
+| Mô tả phạm vi danh sách và chi tiết theo vai trò | Từng vai trò có phạm vi xem như bảng ở mục 2. |
+| Ghi nhận diễn biến xử lý | Cán bộ xử lý ghi được diễn biến cho hồ sơ mình phụ trách. |
+| Ghi sự kiện nghiệp vụ | Việc nhận hồ sơ, liên kết hoặc gỡ dữ liệu, tải hoặc gỡ tệp có diễn biến tương ứng. |
+| Mô tả màn hình chi tiết | Thông tin chung, người liên quan và phương tiện, tệp, diễn biến được trình bày phù hợp với từng vai trò. |
 
-## Luồng tiếp nhận và phân công
+## 4. M2 – Tự nhận và phân công hồ sơ
 
-1. Cán bộ tiếp nhận nhập thông tin vụ việc và tạo hồ sơ.
-2. Nếu chọn người xử lý, người được chọn phải có vai trò `CASE_OFFICER`.
-3. Nếu không chọn, `assignee_id` để trống và hồ sơ xuất hiện trong danh sách
-   chờ nhận.
-4. Hệ thống sinh mã hồ sơ và ghi diễn biến tiếp nhận ban đầu.
-5. Cán bộ tiếp nhận có thể tra cứu, mở lại hồ sơ do mình tạo kể cả khi hồ sơ đã
-   được nhận xử lý. Màn hình dành cho cán bộ tiếp nhận không hiển thị diễn biến xử lý.
+**Đầu vào** là hồ sơ mới hoặc hồ sơ chưa phân công và cán bộ xử lý được chọn.
 
-## Luồng xử lý và theo dõi
+**Đầu ra** là hồ sơ có người phụ trách phù hợp, với kết quả nhận hồ sơ nhất quán.
 
-1. Cán bộ xử lý xem danh sách chờ nhận và danh sách hồ sơ mình phụ trách.
-2. Cán bộ xử lý chọn một hồ sơ chưa phân công để nhận. Nếu hai người nhận đồng
-   thời, chỉ một người nhận thành công. Người còn lại xem lại trạng thái hồ sơ.
-3. Cán bộ xử lý mở hồ sơ được giao để bổ sung thông tin nghiệp vụ và diễn biến.
-4. Người quản lý nghiệp vụ tra cứu danh sách và mở chi tiết hồ sơ do các cán bộ
-   xử lý phụ trách.
+| Công việc | Kết quả mong đợi |
+| --- | --- |
+| Chọn người xử lý khi tạo hồ sơ | Người được chọn có vai trò Cán bộ xử lý. Khi không chọn, hồ sơ chưa có người phụ trách và xuất hiện trong danh sách chờ nhận. |
+| Tự nhận hồ sơ | Chỉ một người nhận thành công nếu nhiều cán bộ cùng nhận một hồ sơ. Hồ sơ chuyển sang đang xử lý. |
+| Phân công và gỡ phân công | Kết quả phân công được phản ánh trong danh sách và chi tiết theo quy trình nhóm thống nhất. |
+| Theo dõi hồ sơ | Cán bộ tiếp nhận vẫn xem được thông tin hồ sơ mình tạo sau khi hồ sơ được nhận. |
 
-## Người liên quan và phương tiện
+## 5. M3 – Subjects và Vehicles
 
-- Người liên quan và phương tiện được quản lý trong danh mục dùng chung.
-- Khi liên kết với hồ sơ, lưu thông tin liên quan đến liên kết, chẳng hạn vai trò
-  của người trong hồ sơ hoặc ghi chú.
-- Khi mở chi tiết hồ sơ, hiển thị các bản ghi đang liên kết.
-- Khi gỡ liên kết, giữ bản ghi danh mục để các hồ sơ khác tiếp tục sử dụng.
+**Đầu vào** là thông tin người liên quan, phương tiện và hồ sơ cần liên kết.
 
-## Tệp đính kèm
+**Đầu ra** là danh mục dùng chung và danh sách liên kết chính xác trong từng hồ sơ.
 
-1. Tải tệp lên MinIO và lưu thông tin tệp gắn với hồ sơ.
-2. Từ chi tiết hồ sơ, mở hoặc tải xuống tệp đã liên kết.
-3. Khi gỡ tệp khỏi hồ sơ, giữ tệp vật lý trong kho lưu trữ.
+| Công việc | Kết quả mong đợi |
+| --- | --- |
+| Quản lý danh mục người liên quan và phương tiện | Tìm, tạo và cập nhật được thông tin danh mục. |
+| Liên kết bản ghi có sẵn hoặc tạo mới | Người liên quan hoặc phương tiện xuất hiện trong chi tiết hồ sơ cùng thông tin liên kết. |
+| Cập nhật và gỡ liên kết | Liên kết được cập nhật hoặc gỡ đúng hồ sơ. Bản ghi gốc và liên kết ở hồ sơ khác vẫn còn. |
+| Mô tả trang danh mục và phần liên quan trong hồ sơ | Có thể tra cứu danh mục và xem hồ sơ liên quan trong phạm vi công việc. |
 
-## Đối chiếu khi nghiệm thu
+## 6. M4 – Attachments và MinIO
 
-| Hạng mục | Tình huống kiểm tra | Kết quả mong đợi |
-| --- | --- | --- |
-| Cán bộ tiếp nhận | Tạo một hồ sơ có chọn cán bộ xử lý và một hồ sơ không chọn. Mở lại hồ sơ sau khi hồ sơ chưa phân công được nhận. | Cả hai có mã và diễn biến tiếp nhận. Hồ sơ chưa chọn người xuất hiện ở danh sách chờ nhận. Cán bộ tiếp nhận chỉ xem thông tin hồ sơ mình tạo và không xem diễn biến xử lý. Người được chọn phải có vai trò cán bộ xử lý. |
-| Cán bộ xử lý | Xem danh sách chờ nhận và hồ sơ mình phụ trách. Hai cán bộ cùng nhận một hồ sơ chưa phân công. | Chỉ một người nhận thành công. Cán bộ xử lý xem được hồ sơ chưa phân công và hồ sơ mình phụ trách, bổ sung thông tin và diễn biến trên hồ sơ mình phụ trách. |
-| Người quản lý nghiệp vụ | Mở danh sách và chi tiết hồ sơ do các cán bộ xử lý phụ trách. | Xem được hồ sơ thuộc phạm vi quản lý. Quản trị hệ thống không mặc định có quyền xem hồ sơ nghiệp vụ. |
-| Người liên quan, phương tiện | Tạo và cập nhật bản ghi, liên kết một bản ghi với hai hồ sơ rồi gỡ khỏi một hồ sơ. | Hồ sơ đã gỡ không còn liên kết. Bản ghi dùng chung và liên kết ở hồ sơ còn lại vẫn giữ nguyên. |
-| Tệp đính kèm | Tải tệp lên MinIO, mở và tải xuống từ chi tiết hồ sơ, sau đó gỡ khỏi hồ sơ. | Tệp mở và tải xuống được. Tệp đã gỡ không còn hiển thị trong hồ sơ và vẫn tồn tại trong kho. |
-| Đồng bộ | Thực hiện các luồng trên qua giao diện, mở lại hồ sơ và đối chiếu dữ liệu. | Frontend, Backend và Database thống nhất dữ liệu, trạng thái và phạm vi thao tác theo vai trò. |
+**Đầu vào** là hồ sơ, tệp và thông tin mô tả tệp.
 
-Nhóm phụ trách ghi kết quả kiểm tra và minh chứng cho từng luồng trước khi chốt
-hoàn thành G13-084. Các chức năng chưa được xác nhận cần được ghi nhận riêng.
-Khi nghiệm thu, ghi ngày kiểm tra, người kiểm tra, kết quả và liên kết minh chứng
-cho từng hạng mục. Các dòng trên là kết quả mong đợi, chưa phải kết quả đã chạy.
+**Đầu ra** là tệp lưu trong MinIO và thông tin tệp gắn với hồ sơ để mở, tải xuống,
+cập nhật và gỡ liên kết.
 
-Theo phản ánh của nhóm, phiên bản hiện tại cho Cán bộ tiếp nhận xem diễn biến xử
-lý. Cần sửa theo tiêu chí trên và xác nhận lại khi nghiệm thu. Tài liệu này chưa
-xác minh kết quả sau sửa.
+| Công việc | Kết quả mong đợi |
+| --- | --- |
+| Lưu và liên kết tệp | Tệp được tải lên kho và hiển thị trong hồ sơ cùng thông tin tệp. |
+| Xem và tải xuống | Nội dung mở hoặc tải xuống khớp với tệp đã tải lên. |
+| Cập nhật thông tin tệp | Tên và mô tả được cập nhật theo quy trình, nội dung tệp gốc được giữ nguyên. |
+| Gỡ tệp khỏi hồ sơ | Tệp không còn hiển thị trong hồ sơ, đối tượng vật lý vẫn còn trong MinIO. |
+
+## 7. Kịch bản nghiệm thu
+
+| Hạng mục | Tình huống | Kết quả mong đợi | Kết quả và minh chứng |
+| --- | --- | --- | --- |
+| M1 | Cán bộ tiếp nhận mở hồ sơ mình tạo sau khi có người nhận | Xem được thông tin chung, không xem diễn biến xử lý | Chưa xác nhận |
+| M1 | Các vai trò mở danh sách và chi tiết | Mỗi vai trò xem đúng phạm vi tại mục 2 | Chưa xác nhận |
+| M2 | Tạo hồ sơ có và không chọn người xử lý | Hồ sơ được phân công hoặc xuất hiện ở danh sách chờ nhận tương ứng | Chưa xác nhận |
+| M2 | Hai cán bộ cùng nhận một hồ sơ | Chỉ một người nhận thành công, hồ sơ có một người phụ trách | Chưa xác nhận |
+| M3 | Gắn một người hoặc phương tiện vào hai hồ sơ rồi gỡ ở một hồ sơ | Bản ghi gốc và liên kết ở hồ sơ còn lại vẫn còn | Chưa xác nhận |
+| M4 | Tải lên, mở, tải xuống, cập nhật và gỡ tệp | Nội dung tải xuống đúng, thông tin cập nhật đúng, tệp đã gỡ vẫn còn trong kho | Chưa xác nhận |
+| Chung | Thực hiện các luồng từ giao diện và mở lại hồ sơ | Frontend, Backend và Database thống nhất dữ liệu, trạng thái và phạm vi theo vai trò | Chưa xác nhận |
+
+Người kiểm tra ghi ngày, kết quả và liên kết minh chứng cho từng dòng khi chạy
+thực tế. Ghi riêng các lỗi còn tồn tại trước khi chốt nghiệm thu.
