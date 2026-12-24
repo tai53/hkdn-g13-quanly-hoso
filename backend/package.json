@@ -19,7 +19,8 @@
     "test:auth:revocation": "npm run build && node --test dist/modules/auth/token-revocation.integration.test.js",
     "test:cases": "npm run build && node --test dist/modules/cases/cases.create.test.js dist/modules/cases/cases.search.test.js",
     "test:db": "npm run build && node --test dist/database/named-params.test.js",
-    "test:integration:flow": "node --test test/integration-flow.test.cjs"
+    "test:integration:flow": "node --test test/integration-flow.test.cjs",
+    "test:integration:system": "node --test test/system-regression.test.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.11",

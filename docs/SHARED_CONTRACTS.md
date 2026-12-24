@@ -314,7 +314,7 @@ và diễn biến tiếp nhận đầu tiên. Frontend gọi các API này qua `
 | Công việc | Trạng thái |
 |---|---|
 | G13-073 – Xem chi tiết hồ sơ cho cán bộ tiếp nhận | Đã có modal xem chi tiết trong `CasesPage.tsx`, gọi `getCaseById` |
-| G13-075 – Kiểm thử tích hợp các module | Chưa hoàn tất, chưa có kết quả kiểm thử để xác nhận |
+| G13-075 – Kiểm thử tích hợp các module | Đã hoàn tất, kết quả tại [G13-075-KIEM-THU-TICH-HOP.md](G13-075-KIEM-THU-TICH-HOP.md) |
 
 ## 3. Mã quyền chuẩn (Permission Codes)
 

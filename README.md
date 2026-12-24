@@ -57,6 +57,7 @@ hkdn-g13-quanly-hoso/
 │       ├── api/              # Gọi API (axios client, các hàm theo module)
 │       ├── types/            # Kiểu dữ liệu API trả về (khớp với backend)
 │       ├── components/       # Component dùng chung
+│       ├── constants/        # Hằng số dùng chung (nhãn trạng thái hồ sơ)
 │       ├── theme/            # Theme và màu sắc giao diện
 │       └── pages/            # LoginPage, CasesPage
 │
@@ -278,7 +279,7 @@ docker compose logs --tail 80 backend
 > npm run verify:seed-login
 > ```
 >
-> Với Cách 1, có thể chạy các script tương ứng bằng `docker compose exec backend npm run test:password` và `docker compose exec backend npm run verify:seed-login` từ thư mục gốc.
+> Với Cách 1, chạy `docker compose exec backend npm run verify:seed-login` từ thư mục gốc. Riêng `test:password` đọc file seed trong `database/` nên chỉ chạy được trên máy, không chạy trong container.
 
 ## Hướng dẫn sử dụng Frontend
 
