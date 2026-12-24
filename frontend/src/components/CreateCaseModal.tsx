@@ -99,7 +99,7 @@ export default function CreateCaseModal({
       footer={null}
       width={720}
       centered
-      destroyOnClose
+      destroyOnHidden
     >
       <Form<CreateCaseFormValues>
         form={form}

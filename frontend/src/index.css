@@ -511,6 +511,11 @@ body {
   place-items: center;
 }
 
+.session-loading-box {
+  width: 240px;
+  height: 100px;
+}
+
 .auth-success-page {
   min-height: 100vh;
   box-sizing: border-box;

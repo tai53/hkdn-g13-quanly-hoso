@@ -53,7 +53,7 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
           </Button>
         </section>
       ) : (
-        <Card className="login-card" bordered={false}>
+        <Card className="login-card" variant="borderless">
           <div className="login-brand">
             <img
               className="login-logo"

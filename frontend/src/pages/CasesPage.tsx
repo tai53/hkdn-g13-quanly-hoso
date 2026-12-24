@@ -360,7 +360,7 @@ export default function CasesPage({ user }: CasesPageProps) {
         </div>
       </section>
 
-      <Card className="cases-section-card" bordered={false}>
+      <Card className="cases-section-card" variant="borderless">
         <div className="cases-section-header">
           <Typography.Title level={4} className="cases-section-title">
             Danh sách hồ sơ
