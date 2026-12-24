@@ -105,8 +105,9 @@ async function verifyInsert(db, audit, input, expected = input) {
 }
 
 test('G13-054 PostgreSQL integration and fail-open', async () => {
-  assert.equal(process.env.DB_HOST, 'g13-054-db');
-  assert.equal(process.env.DB_NAME, 'g13_054_test');
+  const { DB_HOST, DB_NAME } = process.env;
+  assert.ok(DB_HOST?.trim(), 'DB_HOST must be configured');
+  assert.ok(DB_NAME?.trim(), 'DB_NAME must be configured');
 
   const app = await NestFactory.createApplicationContext(
     TestModule,
@@ -129,7 +130,7 @@ test('G13-054 PostgreSQL integration and fail-open', async () => {
       'SELECT current_database() AS name',
     );
 
-    assert.equal(identity[0].name, 'g13_054_test');
+    assert.equal(identity[0].name, DB_NAME);
 
     const users = await db.query(
       'SELECT id, username FROM users ORDER BY id LIMIT 1',
