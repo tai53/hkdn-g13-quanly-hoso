@@ -15,6 +15,10 @@ const BASE = (process.env.API_BASE_URL || 'http://localhost:5000/api').replace(/
 const PASSWORD = process.env.TEST_PASSWORD || 'Test@1234';
 const CASE_CODE_REGEX = /^HS-\d{4}-\d{4,}$/;
 const RUN_ID = Date.now().toString(36);
+const CASE_ONE_ID = '44444444-4444-4444-4444-444444444401';
+const CASE_TWO_ID = '44444444-4444-4444-4444-444444444402';
+const INTAKE_ROLE_ID = '11111111-1111-1111-1111-111111111101';
+const INACTIVE_OFFICER_ID = '33333333-3333-3333-3333-333333333305';
 
 /** Gọi API, trả { status, body }; body là JSON nếu có. */
 async function api(method, path, { token, body, query } = {}) {
@@ -113,6 +117,7 @@ test('IT-08 POST /cases: tạo hồ sơ có mã tự sinh và diễn biến RECE
       occurred_at: '2026-12-18T08:30:00+07:00',
       location: 'Phường Bến Nghé, Quận 1, TP.HCM',
       summary: 'Hồ sơ tạo bởi kịch bản kiểm thử tích hợp G13-075',
+      created_by: '33333333-3333-3333-3333-333333333399',
     },
   });
   assert.equal(res.status, 201, JSON.stringify(res.body));
@@ -120,6 +125,7 @@ test('IT-08 POST /cases: tạo hồ sơ có mã tự sinh và diễn biến RECE
   assert.equal(res.body.title, title, 'title phải được trim');
   assert.equal(res.body.status, 'RECEIVED');
   assert.equal(res.body.assignee_id, null);
+  assert.equal(res.body.created_by, ctx.intakeUser.id);
   assert.equal(res.body.activities.length, 1);
   assert.equal(res.body.activities[0].actor_id, ctx.intakeUser.id);
   assert.equal(res.body.activities[0].old_status, null);
@@ -152,7 +158,10 @@ test('IT-10 POST /cases với assignee_id không tồn tại: 400, không tạo 
 });
 
 test('IT-11 POST /cases bằng Cán bộ xử lý (không có CASE_CREATE): 403', async () => {
-  ctx.officerToken = await loginOk('xuly01');
+  const officer = await login('xuly01');
+  assert.equal(officer.status, 200);
+  ctx.officerToken = officer.body.access_token;
+  ctx.officerUserId = officer.body.user.id;
   const res = await api('POST', '/cases', { token: ctx.officerToken, body: { title: `[IT-${RUN_ID}] không đủ quyền` } });
   assert.equal(res.status, 403);
 });
@@ -229,6 +238,78 @@ test('IT-17 Cán bộ xử lý (có CASE_VIEW) xem được hồ sơ do Cán b�
   assert.equal(res.status, 200);
 });
 
+test('IT-17a INTAKE_OFFICER xem hồ sơ do mình tạo kể cả khi đã được CASE_OFFICER nhận', async () => {
+  const res = await api('GET', `/cases/${CASE_ONE_ID}`, { token: ctx.intakeToken });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.created_by, ctx.intakeUser.id);
+  assert.equal(res.body.assignee_id, ctx.officerUserId);
+});
+
+test('IT-17b CASE_OFFICER xem đúng scope: hồ sơ của mình/unassigned được phép, hồ sơ officer khác bị 403', async () => {
+  assert.equal((await api('GET', `/cases/${CASE_ONE_ID}`, { token: ctx.officerToken })).status, 200);
+  assert.equal((await api('GET', `/cases/${CASE_TWO_ID}`, { token: ctx.officerToken })).status, 200);
+
+  const otherOfficerCase = await api('POST', '/cases', {
+    token: ctx.intakeToken,
+    body: {
+      title: `[IT-${RUN_ID}] hồ sơ giao cho officer khác`,
+      assignee_id: INACTIVE_OFFICER_ID,
+    },
+  });
+  assert.equal(otherOfficerCase.status, 201, JSON.stringify(otherOfficerCase.body));
+  ctx.otherOfficerCase = otherOfficerCase.body;
+
+  assert.equal(
+    (await api('GET', `/cases/${ctx.otherOfficerCase.id}`, { token: ctx.officerToken })).status,
+    403,
+  );
+
+  const list = await api('GET', '/cases', {
+    token: ctx.officerToken,
+    query: { status: 'RECEIVED', limit: 100 },
+  });
+  assert.equal(list.status, 200);
+  assert.equal(list.body.total, list.body.items.length);
+  assert.ok(list.body.items.every((c) =>
+    c.assignee_id === null || c.assignee_id === ctx.officerUserId,
+  ));
+
+  const paged = await api('GET', '/cases', {
+    token: ctx.officerToken,
+    query: { status: 'RECEIVED', page: 1, limit: 1 },
+  });
+  assert.equal(paged.status, 200);
+  assert.equal(paged.body.page, 1);
+  assert.equal(paged.body.limit, 1);
+  assert.equal(paged.body.items.length, 1);
+  assert.ok(paged.body.total >= 1);
+});
+
+test('IT-17c CASE_MANAGER xem hồ sơ giao cho CASE_OFFICER, không xem hồ sơ chưa nhận', async () => {
+  const manager = await login('quanly01');
+  assert.equal(manager.status, 200);
+  ctx.managerToken = manager.body.access_token;
+
+  assert.equal((await api('GET', `/cases/${CASE_ONE_ID}`, { token: ctx.managerToken })).status, 200);
+  assert.equal((await api('GET', `/cases/${CASE_TWO_ID}`, { token: ctx.managerToken })).status, 403);
+
+  const list = await api('GET', '/cases', {
+    token: ctx.managerToken,
+    query: { limit: 100 },
+  });
+  assert.equal(list.status, 200);
+  assert.equal(list.body.total, list.body.items.length);
+  assert.ok(list.body.items.every((c) => c.assignee_id !== null));
+  assert.ok(list.body.items.some((c) => c.id === CASE_ONE_ID));
+  assert.ok(!list.body.items.some((c) => c.id === CASE_TWO_ID));
+});
+
+test('IT-17d SYSTEM_ADMIN giữ nguyên hành vi: seed hiện không có CASE_VIEW nên 403', async () => {
+  const admin = await login('admin');
+  assert.equal(admin.status, 200);
+  assert.equal((await api('GET', '/cases', { token: admin.body.access_token })).status, 403);
+});
+
 // ---------------------------------------------------------------- 5. Nhật ký truy cập
 test('IT-18 Quản trị hệ thống tra cứu nhật ký theo hồ sơ: có CREATE và VIEW, mới nhất trước', async () => {
   ctx.adminToken = await loginOk('admin');
@@ -249,6 +330,47 @@ test('IT-18 Quản trị hệ thống tra cứu nhật ký theo hồ sơ: có CR
 
   const times = items.map((l) => new Date(l.created_at).getTime());
   assert.deepEqual(times, [...times].sort((a, b) => b - a), 'Nhật ký mới nhất phải đứng trước');
+});
+
+test('IT-18a INTAKE_OFFICER không xem hồ sơ do INTAKE_OFFICER khác tạo', async () => {
+  const username = `tiepnhan_khac_${RUN_ID}`;
+  const createdUser = await api('POST', '/users', {
+    token: ctx.adminToken,
+    body: {
+      username,
+      password: 'Test@1234',
+      full_name: 'Cán bộ tiếp nhận khác',
+      role_id: INTAKE_ROLE_ID,
+      is_active: true,
+    },
+  });
+  assert.equal(createdUser.status, 201, JSON.stringify(createdUser.body));
+
+  const otherIntake = await login(username);
+  assert.equal(otherIntake.status, 200);
+
+  const createdCase = await api('POST', '/cases', {
+    token: otherIntake.body.access_token,
+    body: {
+      title: `[IT-${RUN_ID}] hồ sơ của intake khác`,
+      location: 'Hồ sơ kiểm thử scope',
+    },
+  });
+  assert.equal(createdCase.status, 201, JSON.stringify(createdCase.body));
+  assert.equal(createdCase.body.created_by, createdUser.body.id);
+
+  assert.equal(
+    (await api('GET', `/cases/${createdCase.body.id}`, { token: ctx.intakeToken })).status,
+    403,
+  );
+
+  const list = await api('GET', '/cases', {
+    token: ctx.intakeToken,
+    query: { limit: 100 },
+  });
+  assert.equal(list.status, 200);
+  assert.ok(!list.body.items.some((c) => c.id === createdCase.body.id));
+  assert.equal(list.body.total, list.body.items.length);
 });
 
 test('IT-19 Nhật ký ghi nhận đăng nhập thất bại và thành công của tiepnhan01', async () => {

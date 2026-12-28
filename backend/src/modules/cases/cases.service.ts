@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { PageResponse } from '../../common/types/page-response.interface';
 import { DatabaseService, DatabaseTransaction, NamedParams } from '../../database/database.service';
@@ -18,6 +18,44 @@ import {
 } from './cases.types';
 
 const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+export interface CaseAccessScope {
+  condition: string;
+  params: NamedParams;
+}
+
+const INTAKE_OFFICER_SCOPE = 'c.created_by = :current_user_id::uuid';
+const CASE_OFFICER_SCOPE = `(c.assignee_id = :current_user_id::uuid OR c.assignee_id IS NULL)`;
+const CASE_MANAGER_SCOPE = `c.assignee_id IS NOT NULL AND EXISTS (
+  SELECT 1
+  FROM users assigned_user
+  JOIN roles assigned_role ON assigned_role.id = assigned_user.role_id
+  WHERE assigned_user.id = c.assignee_id
+    AND assigned_role.code = 'CASE_OFFICER'
+)`;
+
+/** Xây dựng scope dữ liệu theo role; permission CASE_VIEW vẫn do JwtAuthGuard kiểm tra. */
+export function buildCaseAccessScope(actor: CurrentUserContext): CaseAccessScope {
+  switch (actor.role_code) {
+    case 'INTAKE_OFFICER':
+      return {
+        condition: INTAKE_OFFICER_SCOPE,
+        params: { current_user_id: actor.id },
+      };
+    case 'CASE_OFFICER':
+      return {
+        condition: CASE_OFFICER_SCOPE,
+        params: { current_user_id: actor.id },
+      };
+    case 'CASE_MANAGER':
+      return {
+        condition: CASE_MANAGER_SCOPE,
+        params: {},
+      };
+    default:
+      return { condition: 'TRUE', params: {} };
+  }
+}
 
 /**
  * Điều kiện lọc của GET /cases, dùng chung cho câu đếm và câu lấy dữ liệu.
@@ -50,15 +88,17 @@ export class CasesService {
    * khoảng thời gian tiếp nhận; phân trang theo PageResponse chung, hồ sơ mới nhất trước.
    * Câu SQL cố định: điều kiện nào không truyền (null) thì tự bỏ qua, không ghép chuỗi theo bộ lọc.
    */
-  async search(query: SearchCasesQuery): Promise<PageResponse<CaseSummary>> {
+  async search(query: SearchCasesQuery, actor: CurrentUserContext): Promise<PageResponse<CaseSummary>> {
     const { page, limit } = query;
-    const filter = this.toSearchParams(query);
+    const scope = buildCaseAccessScope(actor);
+    const filter = this.toSearchParams(query, scope.params);
+    const whereClause = `${SEARCH_CONDITIONS} AND ${scope.condition}`;
 
     const [countRows, items] = await Promise.all([
       this.db.queryNamed<{ total: number }>(
         `SELECT COUNT(*)::int AS total
          FROM cases c
-         WHERE ${SEARCH_CONDITIONS}`,
+         WHERE ${whereClause}`,
         filter,
       ),
       this.db.queryNamed<CaseSummary>(
@@ -66,7 +106,7 @@ export class CasesService {
                 u.full_name AS assignee_name
          FROM cases c
          LEFT JOIN users u ON c.assignee_id = u.id
-         WHERE ${SEARCH_CONDITIONS}
+         WHERE ${whereClause}
          ORDER BY c.created_at DESC, c.id DESC
          LIMIT :limit OFFSET :offset`,
         { ...filter, limit, offset: (page - 1) * limit },
@@ -77,7 +117,7 @@ export class CasesService {
   }
 
   /** Chuẩn hóa query thành tham số cho SEARCH_CONDITIONS; giá trị null nghĩa là không lọc. */
-  private toSearchParams(query: SearchCasesQuery): NamedParams {
+  private toSearchParams(query: SearchCasesQuery, scopeParams: NamedParams): NamedParams {
     if (query.from && query.to && new Date(query.from) > new Date(query.to)) {
       throw new BadRequestException('from phải nhỏ hơn hoặc bằng to');
     }
@@ -92,6 +132,7 @@ export class CasesService {
       from_ts: query.from ?? null,
       to_ts: query.to && !toIsDateOnly ? query.to : null,
       to_date: toIsDateOnly ? query.to : null,
+      ...scopeParams,
     };
   }
 
@@ -100,8 +141,13 @@ export class CasesService {
    * đối tượng và phương tiện. Ghi nhật ký VIEW: SUCCESS khi xem được, FAILED khi không tìm thấy.
    */
   async findOne(idOrCode: string, actor: CurrentUserContext, ipAddress: string | null): Promise<CaseDetail> {
-    const caseItem = await this.findCaseWithAssignee(idOrCode);
+    const scope = buildCaseAccessScope(actor);
+    const caseItem = await this.findCaseWithAssignee(idOrCode, scope);
     if (!caseItem) {
+      const identity = await this.findCaseIdentity(idOrCode);
+      if (identity) {
+        throw new ForbiddenException('Bạn không có quyền truy cập hồ sơ này');
+      }
       await this.logAction(actor, ipAddress, null, 'VIEW', 'FAILED');
       throw new NotFoundException('Không tìm thấy hồ sơ vụ việc');
     }
@@ -121,12 +167,24 @@ export class CasesService {
    * So sánh id dưới dạng text nên không cần ép kiểu uuid: chuỗi không phải UUID
    * (vd. HS-2026-0001) vẫn chạy được một câu SQL cố định.
    */
-  private async findCaseWithAssignee(idOrCode: string): Promise<(CaseRecord & { assignee_name: string | null }) | null> {
+  private async findCaseWithAssignee(
+    idOrCode: string,
+    scope: CaseAccessScope,
+  ): Promise<(CaseRecord & { assignee_name: string | null }) | null> {
     const rows = await this.db.queryNamed<CaseRecord & { assignee_name: string | null }>(
       `SELECT c.*, u.full_name AS assignee_name
        FROM cases c
        LEFT JOIN users u ON c.assignee_id = u.id
-       WHERE c.code = :key OR c.id::text = :key`,
+       WHERE (c.code = :key OR c.id::text = :key)
+         AND ${scope.condition}`,
+      { key: idOrCode, ...scope.params },
+    );
+    return rows[0] ?? null;
+  }
+
+  private async findCaseIdentity(idOrCode: string): Promise<{ id: string } | null> {
+    const rows = await this.db.queryNamed<{ id: string }>(
+      'SELECT id FROM cases WHERE code = :key OR id::text = :key',
       { key: idOrCode },
     );
     return rows[0] ?? null;
@@ -208,7 +266,7 @@ export class CasesService {
       if (dto.assignee_id) {
         await this.assertAssigneeExists(tx, dto.assignee_id);
       }
-      const caseRecord = await this.insertCase(tx, dto, title);
+      const caseRecord = await this.insertCase(tx, dto, title, actor.id);
       const activity = await this.insertReceivedActivity(tx, caseRecord, actor);
       return { ...caseRecord, activities: [activity] };
     });
@@ -224,10 +282,15 @@ export class CasesService {
     }
   }
 
-  private async insertCase(tx: DatabaseTransaction, dto: CreateCaseDto, title: string): Promise<CaseRecord> {
+  private async insertCase(
+    tx: DatabaseTransaction,
+    dto: CreateCaseDto,
+    title: string,
+    createdBy: string,
+  ): Promise<CaseRecord> {
     const rows = await tx.queryNamed<CaseRecord>(
-      `INSERT INTO cases (title, occurred_at, location, summary, assignee_id)
-       VALUES (:title, :occurred_at::timestamptz, :location, :summary, :assignee_id::uuid)
+      `INSERT INTO cases (title, occurred_at, location, summary, assignee_id, created_by)
+       VALUES (:title, :occurred_at::timestamptz, :location, :summary, :assignee_id::uuid, :created_by::uuid)
        RETURNING *`,
       {
         title,
@@ -235,6 +298,7 @@ export class CasesService {
         location: dto.location ?? null,
         summary: dto.summary ?? null,
         assignee_id: dto.assignee_id ?? null,
+        created_by: createdBy,
       },
     );
     return rows[0];
