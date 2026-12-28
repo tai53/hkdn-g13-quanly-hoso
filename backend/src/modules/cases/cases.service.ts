@@ -19,6 +19,46 @@ import {
 
 const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
+export interface CaseAccessScope {
+  condition: string;
+  params: NamedParams;
+}
+
+const INTAKE_OFFICER_SCOPE = 'c.created_by = :current_user_id::uuid';
+const CASE_OFFICER_SCOPE = `(c.assignee_id = :current_user_id::uuid OR c.assignee_id IS NULL)`;
+const CASE_MANAGER_SCOPE = `c.assignee_id IS NOT NULL AND EXISTS (
+  SELECT 1
+  FROM users assigned_user
+  JOIN roles assigned_role ON assigned_role.id = assigned_user.role_id
+  WHERE assigned_user.id = c.assignee_id
+    AND assigned_role.code = 'CASE_OFFICER'
+)`;
+
+/** Xây dựng scope dữ liệu theo role; permission CASE_VIEW vẫn do JwtAuthGuard kiểm tra. */
+export function buildCaseAccessScope(actor: CurrentUserContext): CaseAccessScope {
+  switch (actor.role_code) {
+    case 'INTAKE_OFFICER':
+      // TODO(G13-088): Kích hoạt khi bảng cases bổ sung cột created_by.
+      return {
+        condition: INTAKE_OFFICER_SCOPE,
+        params: { current_user_id: actor.id },
+      };
+    case 'CASE_OFFICER':
+      return {
+        condition: CASE_OFFICER_SCOPE,
+        params: { current_user_id: actor.id },
+      };
+    case 'CASE_MANAGER':
+      return {
+        condition: CASE_MANAGER_SCOPE,
+        params: {},
+      };
+    default:
+      // Giữ nguyên hành vi hiện tại; guard vẫn quyết định permission CASE_VIEW.
+      return { condition: 'TRUE', params: {} };
+  }
+}
+
 /**
  * Điều kiện lọc của GET /cases, dùng chung cho câu đếm và câu lấy dữ liệu.
  * Tham số nào null thì điều kiện đó luôn đúng (không lọc).
