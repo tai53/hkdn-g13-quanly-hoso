@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { PageResponse } from '../../common/types/page-response.interface';
 import { DatabaseService, DatabaseTransaction, NamedParams } from '../../database/database.service';
@@ -6,6 +6,7 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuditAction } from '../audit-logs/audit-logs.types';
 import { CreateCaseDto } from './dto/create-case.dto';
 import { SearchCasesQuery } from './dto/search-cases.query';
+import { UpdateCaseDto } from './dto/update-case.dto';
 import {
   Attachment,
   CaseActivity,
@@ -198,6 +199,75 @@ export class CasesService {
     }
   }
 
+  /** Cập nhật thông tin hồ sơ và ghi audit UPDATE gắn với hồ sơ đích. */
+  async update(idOrCode: string, dto: UpdateCaseDto, actor: CurrentUserContext, ipAddress: string | null): Promise<CaseRecord> {
+    const fields = (['title', 'occurred_at', 'location', 'summary'] as const)
+      .filter((field) => dto[field] !== undefined);
+    if (fields.length === 0) throw new BadRequestException('Cần có ít nhất một trường để cập nhật');
+
+    let caseId: string | null = null;
+    try {
+      const existing = await this.findCaseIdentity(idOrCode);
+      if (!existing) throw new NotFoundException('Không tìm thấy hồ sơ vụ việc');
+      caseId = existing.id;
+
+      const assignments = fields.map((field) => `${field} = :${field}`).join(', ');
+      const params: NamedParams = { id: idOrCode };
+      for (const field of fields) {
+        const value = dto[field];
+        params[field] = field === 'title' && typeof value === 'string' ? value.trim() : value ?? null;
+      }
+      if (typeof params.title === 'string' && !params.title) {
+        throw new BadRequestException('Tiêu đề hồ sơ (title) không được để trống');
+      }
+
+      const rows = await this.db.queryNamed<CaseRecord>(
+        `UPDATE cases SET ${assignments}, updated_at = NOW()
+         WHERE id::text = :id OR code = :id
+         RETURNING *`,
+        params,
+      );
+      if (!rows[0]) throw new NotFoundException('Không tìm thấy hồ sơ vụ việc');
+      await this.logAction(actor, ipAddress, caseId, 'UPDATE', 'SUCCESS');
+      return rows[0];
+    } catch (error) {
+      await this.logAction(actor, ipAddress, caseId, 'UPDATE', 'FAILED');
+      throw error;
+    }
+  }
+
+  /** Tự nhận hồ sơ chưa được phân công; UPDATE atomically ngăn hai người cùng nhận. */
+  async claim(idOrCode: string, actor: CurrentUserContext, ipAddress: string | null): Promise<CaseRecord> {
+    let caseId: string | null = null;
+    try {
+      const existing = await this.findCaseIdentity(idOrCode);
+      if (!existing) throw new NotFoundException('Không tìm thấy hồ sơ vụ việc');
+      caseId = existing.id;
+      if (existing.assignee_id) throw new ConflictException('Hồ sơ đã có người phụ trách');
+
+      const rows = await this.db.queryNamed<CaseRecord>(
+        `UPDATE cases SET assignee_id = :actor_id::uuid, updated_at = NOW()
+         WHERE id = :case_id::uuid AND assignee_id IS NULL
+         RETURNING *`,
+        { actor_id: actor.id, case_id: caseId },
+      );
+      if (!rows[0]) throw new ConflictException('Hồ sơ vừa được người khác nhận');
+      await this.logAction(actor, ipAddress, caseId, 'ASSIGN', 'SUCCESS');
+      return rows[0];
+    } catch (error) {
+      await this.logAction(actor, ipAddress, caseId, 'ASSIGN', 'FAILED');
+      throw error;
+    }
+  }
+
+  private async findCaseIdentity(idOrCode: string): Promise<Pick<CaseRecord, 'id' | 'assignee_id'> | null> {
+    const rows = await this.db.queryNamed<Pick<CaseRecord, 'id' | 'assignee_id'>>(
+      'SELECT id, assignee_id FROM cases WHERE id::text = :key OR code = :key',
+      { key: idOrCode },
+    );
+    return rows[0] ?? null;
+  }
+
   private async saveCaseWithReceivedActivity(dto: CreateCaseDto, actor: CurrentUserContext): Promise<CreatedCase> {
     const title = dto.title.trim();
     if (!title) {
@@ -208,7 +278,7 @@ export class CasesService {
       if (dto.assignee_id) {
         await this.assertAssigneeExists(tx, dto.assignee_id);
       }
-      const caseRecord = await this.insertCase(tx, dto, title);
+      const caseRecord = await this.insertCase(tx, dto, title, actor.id);
       const activity = await this.insertReceivedActivity(tx, caseRecord, actor);
       return { ...caseRecord, activities: [activity] };
     });
@@ -224,10 +294,15 @@ export class CasesService {
     }
   }
 
-  private async insertCase(tx: DatabaseTransaction, dto: CreateCaseDto, title: string): Promise<CaseRecord> {
+  private async insertCase(
+    tx: DatabaseTransaction,
+    dto: CreateCaseDto,
+    title: string,
+    createdBy: string,
+  ): Promise<CaseRecord> {
     const rows = await tx.queryNamed<CaseRecord>(
-      `INSERT INTO cases (title, occurred_at, location, summary, assignee_id)
-       VALUES (:title, :occurred_at::timestamptz, :location, :summary, :assignee_id::uuid)
+      `INSERT INTO cases (title, occurred_at, location, summary, assignee_id, created_by)
+       VALUES (:title, :occurred_at::timestamptz, :location, :summary, :assignee_id::uuid, :created_by::uuid)
        RETURNING *`,
       {
         title,
@@ -235,6 +310,7 @@ export class CasesService {
         location: dto.location ?? null,
         summary: dto.summary ?? null,
         assignee_id: dto.assignee_id ?? null,
+        created_by: createdBy,
       },
     );
     return rows[0];

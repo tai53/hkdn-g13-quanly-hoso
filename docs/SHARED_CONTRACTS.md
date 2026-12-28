@@ -137,6 +137,7 @@ type AuditAction =
   | 'LOGOUT'
   | 'CREATE'
   | 'UPDATE'
+  | 'ASSIGN'
   | 'DEACTIVATE'
   | 'VIEW';
 
@@ -166,9 +167,17 @@ Trước khi INSERT, `log` tự cắt `username` tối đa 50 ký tự và `ip_a
 `null` được giữ nguyên.
 
 Quy ước hành động: `LOGIN`/`LOGOUT` cho xác thực; `CREATE`/`UPDATE` cho tạo
-mới/cập nhật dữ liệu; `DEACTIVATE` cho vô hiệu hóa tài khoản hoặc bản ghi;
-`VIEW` cho truy cập dữ liệu cần kiểm toán. `result` ghi `SUCCESS` hoặc
-`FAILED`, bao gồm cả lần đăng nhập thất bại.
+mới/cập nhật dữ liệu; `ASSIGN` cho phân công hoặc tự nhận hồ sơ;
+`DEACTIVATE` cho vô hiệu hóa tài khoản hoặc bản ghi; `VIEW` cho truy cập dữ
+liệu cần kiểm toán. `result` ghi `SUCCESS` hoặc `FAILED`, bao gồm cả lần
+đăng nhập thất bại và lần thử bằng username chưa tồn tại. Với username chưa có
+tài khoản, `user_id` là `null`, còn `username` lưu nguyên username đã nhập.
+Thời điểm ghi nhật ký do database tự sinh tại `created_at`.
+
+Các thao tác tạo, cập nhật và tự nhận hồ sơ ghi `case_id` của hồ sơ tác động;
+đăng nhập/đăng xuất không gắn với hồ sơ nên `case_id` là `null`. API cập nhật
+hồ sơ là `PATCH /api/cases/:id` (quyền `CASE_UPDATE`); tự nhận hồ sơ là
+`POST /api/cases/:id/claim` (quyền `CASE_ASSIGN`).
 
 `log` tự bắt lỗi khi ghi audit, ghi lỗi bằng logger phía server và không
 throw/reject lỗi audit ra caller. Lỗi audit không được làm hỏng luồng nghiệp

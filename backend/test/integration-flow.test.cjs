@@ -65,6 +65,12 @@ test('IT-02 Đăng nhập sai mật khẩu: 401, không trả token', async () =
   assert.equal(typeof res.body.message, 'string');
 });
 
+test('IT-02a Đăng nhập bằng username chưa tồn tại vẫn ghi audit với username đã nhập', async () => {
+  ctx.unknownUsername = `missing-${RUN_ID}`;
+  const res = await login(ctx.unknownUsername);
+  assert.equal(res.status, 401);
+});
+
 test('IT-03 Đăng nhập tài khoản đã vô hiệu hóa (xuly_cu): 401', async () => {
   const res = await login('xuly_cu');
   assert.equal(res.status, 401);
@@ -127,6 +133,28 @@ test('IT-08 POST /cases: tạo hồ sơ có mã tự sinh và diễn biến RECE
   ctx.createdCase = res.body;
 });
 
+test('IT-08a PATCH /cases ghi UPDATE với người thực hiện và hồ sơ đích', async () => {
+  const officer = await login('xuly01');
+  ctx.officerToken = officer.body.access_token;
+  ctx.officerUser = officer.body.user;
+  const summary = `Cập nhật tích hợp ${RUN_ID}`;
+  const res = await api('PATCH', `/cases/${ctx.createdCase.id}`, {
+    token: ctx.officerToken,
+    body: { summary },
+  });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.summary, summary);
+});
+
+test('IT-08b POST /cases/:id/claim ghi ASSIGN khi quản lý tự nhận hồ sơ', async () => {
+  const manager = await login('quanly01');
+  ctx.managerToken = manager.body.access_token;
+  ctx.managerUserId = manager.body.user.id;
+  const res = await api('POST', `/cases/${ctx.createdCase.id}/claim`, { token: ctx.managerToken });
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  assert.equal(res.body.assignee_id, ctx.managerUserId);
+});
+
 test('IT-09 POST /cases dữ liệu không hợp lệ: 400 (thiếu title, title rỗng, assignee_id sai)', async () => {
   const cases = [
     {},
@@ -152,7 +180,9 @@ test('IT-10 POST /cases với assignee_id không tồn tại: 400, không tạo 
 });
 
 test('IT-11 POST /cases bằng Cán bộ xử lý (không có CASE_CREATE): 403', async () => {
-  ctx.officerToken = await loginOk('xuly01');
+  const officer = await login('xuly01');
+  ctx.officerToken = officer.body.access_token;
+  ctx.officerUser = officer.body.user;
   const res = await api('POST', '/cases', { token: ctx.officerToken, body: { title: `[IT-${RUN_ID}] không đủ quyền` } });
   assert.equal(res.status, 403);
 });
@@ -230,7 +260,7 @@ test('IT-17 Cán bộ xử lý (có CASE_VIEW) xem được hồ sơ do Cán b�
 });
 
 // ---------------------------------------------------------------- 5. Nhật ký truy cập
-test('IT-18 Quản trị hệ thống tra cứu nhật ký theo hồ sơ: có CREATE và VIEW, mới nhất trước', async () => {
+test('IT-18 Quản trị hệ thống tra cứu nhật ký theo hồ sơ: có CREATE, UPDATE, ASSIGN và VIEW', async () => {
   ctx.adminToken = await loginOk('admin');
   const res = await api('GET', '/audit-logs', {
     token: ctx.adminToken,
@@ -242,6 +272,22 @@ test('IT-18 Quản trị hệ thống tra cứu nhật ký theo hồ sơ: có CR
   assert.equal(create.length, 1, 'Đúng một bản ghi CREATE SUCCESS cho hồ sơ vừa tạo');
   assert.equal(create[0].user_id, ctx.intakeUser.id);
   assert.equal(create[0].case_code, ctx.createdCase.code);
+
+  const updates = items.filter((l) => l.action === 'UPDATE' && l.result === 'SUCCESS');
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].user_id, ctx.officerUser.id);
+  assert.equal(updates[0].username, 'xuly01');
+  assert.equal(updates[0].user_full_name, ctx.officerUser.full_name);
+  assert.equal(updates[0].case_id, ctx.createdCase.id);
+  assert.equal(typeof updates[0].created_at, 'string');
+
+  const assignments = items.filter((l) => l.action === 'ASSIGN' && l.result === 'SUCCESS');
+  assert.equal(assignments.length, 1);
+  assert.equal(assignments[0].user_id, ctx.managerUserId);
+  assert.equal(assignments[0].username, 'quanly01');
+  assert.equal(assignments[0].user_full_name, 'Lê Hoàng Phúc');
+  assert.equal(assignments[0].case_id, ctx.createdCase.id);
+  assert.equal(typeof assignments[0].created_at, 'string');
 
   const views = items.filter((l) => l.action === 'VIEW' && l.result === 'SUCCESS');
   assert.ok(views.length >= 3, `Có ít nhất 3 lần VIEW (2 của IT-15, 1 của IT-17), nhận ${views.length}`);
@@ -265,6 +311,16 @@ test('IT-19 Nhật ký ghi nhận đăng nhập thất bại và thành công c�
     query: { user_id: ctx.intakeUser.id, action: 'LOGIN', result: 'SUCCESS', limit: 5 },
   });
   assert.ok(success.body.total >= 1);
+
+  const unknown = await api('GET', '/audit-logs', {
+    token: ctx.adminToken,
+    query: { account: ctx.unknownUsername, action: 'LOGIN', result: 'FAILED', limit: 5 },
+  });
+  assert.equal(unknown.status, 200);
+  assert.equal(unknown.body.items[0].user_id, null);
+  assert.equal(unknown.body.items[0].username, ctx.unknownUsername);
+  assert.equal(unknown.body.items[0].case_id, null);
+  assert.equal(typeof unknown.body.items[0].created_at, 'string');
 });
 
 test('IT-20 Nhật ký ghi VIEW FAILED khi xem hồ sơ không tồn tại', async () => {
