@@ -15,6 +15,9 @@ const BASE = (process.env.API_BASE_URL || 'http://localhost:5000/api').replace(/
 const PASSWORD = process.env.TEST_PASSWORD || 'Test@1234';
 const CASE_CODE_REGEX = /^HS-\d{4}-\d{4,}$/;
 const RUN_ID = Date.now().toString(36);
+const CASE_ONE_ID = '44444444-4444-4444-4444-444444444401';
+const CASE_TWO_ID = '44444444-4444-4444-4444-444444444402';
+const INACTIVE_OFFICER_ID = '33333333-3333-3333-3333-333333333305';
 
 /** Gọi API, trả { status, body }; body là JSON nếu có. */
 async function api(method, path, { token, body, query } = {}) {
@@ -152,7 +155,10 @@ test('IT-10 POST /cases với assignee_id không tồn tại: 400, không tạo 
 });
 
 test('IT-11 POST /cases bằng Cán bộ xử lý (không có CASE_CREATE): 403', async () => {
-  ctx.officerToken = await loginOk('xuly01');
+  const officer = await login('xuly01');
+  assert.equal(officer.status, 200);
+  ctx.officerToken = officer.body.access_token;
+  ctx.officerUserId = officer.body.user.id;
   const res = await api('POST', '/cases', { token: ctx.officerToken, body: { title: `[IT-${RUN_ID}] không đủ quyền` } });
   assert.equal(res.status, 403);
 });
@@ -227,6 +233,87 @@ test('IT-16 GET /cases/:id không tồn tại: 404 với thông báo cố địn
 test('IT-17 Cán bộ xử lý (có CASE_VIEW) xem được hồ sơ do Cán bộ tiếp nhận tạo', async () => {
   const res = await api('GET', `/cases/${ctx.createdCase.id}`, { token: ctx.officerToken });
   assert.equal(res.status, 200);
+});
+
+test('IT-17a CASE_OFFICER xem đúng scope: hồ sơ của mình/unassigned được phép, hồ sơ officer khác bị 403', async () => {
+  assert.equal(
+    (await api('GET', `/cases/${CASE_ONE_ID}`, { token: ctx.officerToken })).status,
+    200,
+  );
+  assert.equal(
+    (await api('GET', `/cases/${CASE_TWO_ID}`, { token: ctx.officerToken })).status,
+    200,
+  );
+
+  const otherOfficerCase = await api('POST', '/cases', {
+    token: ctx.intakeToken,
+    body: {
+      title: `[IT-${RUN_ID}] hồ sơ giao cho officer khác`,
+      assignee_id: INACTIVE_OFFICER_ID,
+    },
+  });
+  assert.equal(otherOfficerCase.status, 201, JSON.stringify(otherOfficerCase.body));
+  ctx.otherOfficerCase = otherOfficerCase.body;
+
+  assert.equal(
+    (await api('GET', `/cases/${ctx.otherOfficerCase.id}`, { token: ctx.officerToken })).status,
+    403,
+  );
+
+  const list = await api('GET', '/cases', {
+    token: ctx.officerToken,
+    query: { status: 'RECEIVED', limit: 100 },
+  });
+  assert.equal(list.status, 200);
+  assert.equal(list.body.total, list.body.items.length);
+  assert.ok(list.body.items.every((c) =>
+    c.assignee_id === null || c.assignee_id === ctx.officerUserId,
+  ));
+
+  const paged = await api('GET', '/cases', {
+    token: ctx.officerToken,
+    query: { status: 'RECEIVED', page: 1, limit: 1 },
+  });
+  assert.equal(paged.status, 200);
+  assert.equal(paged.body.page, 1);
+  assert.equal(paged.body.limit, 1);
+  assert.equal(paged.body.items.length, 1);
+  assert.ok(paged.body.total >= 1);
+});
+
+test('IT-17b CASE_MANAGER xem hồ sơ giao cho CASE_OFFICER, không xem hồ sơ chưa nhận', async () => {
+  const manager = await login('quanly01');
+  assert.equal(manager.status, 200);
+  ctx.managerToken = manager.body.access_token;
+
+  assert.equal(
+    (await api('GET', `/cases/${CASE_ONE_ID}`, { token: ctx.managerToken })).status,
+    200,
+  );
+  assert.equal(
+    (await api('GET', `/cases/${CASE_TWO_ID}`, { token: ctx.managerToken })).status,
+    403,
+  );
+
+  const list = await api('GET', '/cases', {
+    token: ctx.managerToken,
+    query: { limit: 100 },
+  });
+  assert.equal(list.status, 200);
+  assert.equal(list.body.total, list.body.items.length);
+  assert.ok(list.body.items.every((c) => c.assignee_id !== null));
+  assert.ok(list.body.items.some((c) => c.id === CASE_ONE_ID));
+  assert.ok(list.body.items.some((c) => c.id === ctx.otherOfficerCase.id));
+  assert.ok(!list.body.items.some((c) => c.id === CASE_TWO_ID));
+});
+
+test('IT-17c SYSTEM_ADMIN giữ nguyên hành vi: seed hiện không có CASE_VIEW nên 403', async () => {
+  const admin = await login('admin');
+  assert.equal(admin.status, 200);
+  assert.equal(
+    (await api('GET', '/cases', { token: admin.body.access_token })).status,
+    403,
+  );
 });
 
 // ---------------------------------------------------------------- 5. Nhật ký truy cập

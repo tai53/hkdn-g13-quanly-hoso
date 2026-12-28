@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { PageResponse } from '../../common/types/page-response.interface';
 import { DatabaseService, DatabaseTransaction, NamedParams } from '../../database/database.service';
@@ -90,15 +90,17 @@ export class CasesService {
    * khoảng thời gian tiếp nhận; phân trang theo PageResponse chung, hồ sơ mới nhất trước.
    * Câu SQL cố định: điều kiện nào không truyền (null) thì tự bỏ qua, không ghép chuỗi theo bộ lọc.
    */
-  async search(query: SearchCasesQuery): Promise<PageResponse<CaseSummary>> {
+  async search(query: SearchCasesQuery, actor: CurrentUserContext): Promise<PageResponse<CaseSummary>> {
     const { page, limit } = query;
-    const filter = this.toSearchParams(query);
+    const scope = this.getAppliedCaseScope(actor);
+    const filter = this.toSearchParams(query, scope.params);
+    const whereClause = `${SEARCH_CONDITIONS} AND ${scope.condition}`;
 
     const [countRows, items] = await Promise.all([
       this.db.queryNamed<{ total: number }>(
         `SELECT COUNT(*)::int AS total
          FROM cases c
-         WHERE ${SEARCH_CONDITIONS}`,
+         WHERE ${whereClause}`,
         filter,
       ),
       this.db.queryNamed<CaseSummary>(
@@ -106,7 +108,7 @@ export class CasesService {
                 u.full_name AS assignee_name
          FROM cases c
          LEFT JOIN users u ON c.assignee_id = u.id
-         WHERE ${SEARCH_CONDITIONS}
+         WHERE ${whereClause}
          ORDER BY c.created_at DESC, c.id DESC
          LIMIT :limit OFFSET :offset`,
         { ...filter, limit, offset: (page - 1) * limit },
@@ -117,7 +119,7 @@ export class CasesService {
   }
 
   /** Chuẩn hóa query thành tham số cho SEARCH_CONDITIONS; giá trị null nghĩa là không lọc. */
-  private toSearchParams(query: SearchCasesQuery): NamedParams {
+  private toSearchParams(query: SearchCasesQuery, scopeParams: NamedParams): NamedParams {
     if (query.from && query.to && new Date(query.from) > new Date(query.to)) {
       throw new BadRequestException('from phải nhỏ hơn hoặc bằng to');
     }
@@ -132,7 +134,17 @@ export class CasesService {
       from_ts: query.from ?? null,
       to_ts: query.to && !toIsDateOnly ? query.to : null,
       to_date: toIsDateOnly ? query.to : null,
+      ...scopeParams,
     };
+  }
+
+  /** PR 2 áp dụng scope cho CASE_OFFICER/CASE_MANAGER; INTAKE_OFFICER tạm giữ hành vi hiện tại. */
+  private getAppliedCaseScope(actor: CurrentUserContext): CaseAccessScope {
+    if (actor.role_code === 'INTAKE_OFFICER') {
+      // TODO(G13-089): kích hoạt INTAKE_OFFICER scope sau khi created_by có trong DB.
+      return { condition: 'TRUE', params: {} };
+    }
+    return buildCaseAccessScope(actor);
   }
 
   /**
@@ -140,8 +152,13 @@ export class CasesService {
    * đối tượng và phương tiện. Ghi nhật ký VIEW: SUCCESS khi xem được, FAILED khi không tìm thấy.
    */
   async findOne(idOrCode: string, actor: CurrentUserContext, ipAddress: string | null): Promise<CaseDetail> {
-    const caseItem = await this.findCaseWithAssignee(idOrCode);
+    const scope = this.getAppliedCaseScope(actor);
+    const caseItem = await this.findCaseWithAssignee(idOrCode, scope);
     if (!caseItem) {
+      const identity = await this.findCaseIdentity(idOrCode);
+      if (identity) {
+        throw new ForbiddenException('Bạn không có quyền truy cập hồ sơ này');
+      }
       await this.logAction(actor, ipAddress, null, 'VIEW', 'FAILED');
       throw new NotFoundException('Không tìm thấy hồ sơ vụ việc');
     }
@@ -161,12 +178,24 @@ export class CasesService {
    * So sánh id dưới dạng text nên không cần ép kiểu uuid: chuỗi không phải UUID
    * (vd. HS-2026-0001) vẫn chạy được một câu SQL cố định.
    */
-  private async findCaseWithAssignee(idOrCode: string): Promise<(CaseRecord & { assignee_name: string | null }) | null> {
+  private async findCaseWithAssignee(
+    idOrCode: string,
+    scope: CaseAccessScope,
+  ): Promise<(CaseRecord & { assignee_name: string | null }) | null> {
     const rows = await this.db.queryNamed<CaseRecord & { assignee_name: string | null }>(
       `SELECT c.*, u.full_name AS assignee_name
        FROM cases c
        LEFT JOIN users u ON c.assignee_id = u.id
-       WHERE c.code = :key OR c.id::text = :key`,
+       WHERE (c.code = :key OR c.id::text = :key)
+         AND ${scope.condition}`,
+      { key: idOrCode, ...scope.params },
+    );
+    return rows[0] ?? null;
+  }
+
+  private async findCaseIdentity(idOrCode: string): Promise<{ id: string } | null> {
+    const rows = await this.db.queryNamed<{ id: string }>(
+      'SELECT id FROM cases WHERE code = :key OR id::text = :key',
       { key: idOrCode },
     );
     return rows[0] ?? null;
