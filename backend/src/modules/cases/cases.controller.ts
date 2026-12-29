@@ -1,10 +1,9 @@
-import { Body, Controller, Get, Ip, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Ip, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
 import { CreateCaseDto } from './dto/create-case.dto';
 import { SearchCasesQuery } from './dto/search-cases.query';
-import { UpdateCaseDto } from './dto/update-case.dto';
 import { CasesService } from './cases.service';
 
 @ApiTags('cases')
@@ -50,24 +49,5 @@ export class CasesController {
   })
   create(@Body() dto: CreateCaseDto, @CurrentUser() user: CurrentUserContext, @Ip() ip: string) {
     return this.casesService.create(dto, user, ip || null);
-  }
-
-  @Patch(':id')
-  @RequirePermissions('CASE_UPDATE')
-  @ApiOperation({ summary: 'Cập nhật hồ sơ vụ việc', description: 'Cập nhật thông tin hồ sơ và ghi audit UPDATE.' })
-  update(
-    @Param('id') id: string,
-    @Body() dto: UpdateCaseDto,
-    @CurrentUser() user: CurrentUserContext,
-    @Ip() ip: string,
-  ) {
-    return this.casesService.update(id, dto, user, ip || null);
-  }
-
-  @Post(':id/claim')
-  @RequirePermissions('CASE_ASSIGN')
-  @ApiOperation({ summary: 'Tự nhận hồ sơ', description: 'Người dùng hiện tại nhận hồ sơ chưa được phân công; ghi audit ASSIGN.' })
-  claim(@Param('id') id: string, @CurrentUser() user: CurrentUserContext, @Ip() ip: string) {
-    return this.casesService.claim(id, user, ip || null);
   }
 }

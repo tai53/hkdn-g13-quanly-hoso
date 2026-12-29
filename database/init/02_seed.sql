@@ -51,7 +51,7 @@ INSERT INTO users (id, username, password_hash, full_name, role_id, is_active) V
     ('33333333-3333-3333-3333-333333333305', 'xuly_cu',    '$2b$10$AB90vSSZAVlOZ09/PnDFBeWuQjb5MTUIbj2Br2Cv0Q3am6yT026oq', 'Phạm Quốc Bảo',   '11111111-1111-1111-1111-111111111102', FALSE);
 
 -- 5. HỒ SƠ VỤ VIỆC (cases)
-INSERT INTO cases (id, code, title, occurred_at, location, summary, status, assignee_id, created_by) VALUES
+INSERT INTO cases (id, code, title, occurred_at, location, summary, status, assignee_id) VALUES
     (
         '44444444-4444-4444-4444-444444444401',
         'HS-2026-0001',
@@ -60,8 +60,7 @@ INSERT INTO cases (id, code, title, occurred_at, location, summary, status, assi
         'Bãi giữ xe Khu A, Quận Bình Thạnh, TP.HCM',
         'Người dân trình báo bị mất 01 xe mô tô Honda Vision màu đen tại khu vực cổng B.',
         'IN_PROGRESS',
-        '33333333-3333-3333-3333-333333333302',
-        '33333333-3333-3333-3333-333333333301'
+        '33333333-3333-3333-3333-333333333302'
     ),
     (
         '44444444-4444-4444-4444-444444444402',
@@ -71,8 +70,7 @@ INSERT INTO cases (id, code, title, occurred_at, location, summary, status, assi
         'Ngã tư Hàng Xanh, Quận Bình Thạnh, TP.HCM',
         'Tiếp nhận tin báo ban đầu từ người đi đường, đang chờ phân công cán bộ thụ lý.',
         'RECEIVED',
-        NULL,
-        '33333333-3333-3333-3333-333333333301'
+        NULL
     );
 
 -- Đồng bộ sequence để hồ sơ tạo mới tiếp theo có mã HS-2026-0003

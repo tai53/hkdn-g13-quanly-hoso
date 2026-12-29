@@ -47,7 +47,6 @@ function createFakes(opts: FakeOptions = {}) {
         return [{
           id: CASE_ID, code: 'HS-2026-0003', title: params.title, occurred_at: params.occurred_at,
           location: params.location, summary: params.summary, status: 'RECEIVED', assignee_id: params.assignee_id,
-          created_by: params.created_by,
           created_at: new Date('2026-12-09T08:00:00Z'), updated_at: new Date('2026-12-09T08:00:00Z'),
         }];
       }
@@ -108,11 +107,9 @@ describe('CasesService.create (G13-060)', () => {
     assert.deepEqual(txQueries[1].params, {
       case_id: CASE_ID, actor_id: ACTOR.id, content: RECEIVED_ACTIVITY_CONTENT, new_status: 'RECEIVED',
     });
-    assert.equal(txQueries[0].params.created_by, ACTOR.id);
 
     assert.equal(created.code, 'HS-2026-0003');
     assert.equal(created.status, 'RECEIVED');
-    assert.equal(created.created_by, ACTOR.id);
     assert.equal(created.title, 'Mất trộm xe mô tô tại bãi giữ xe Khu B', 'title được trim');
     assert.equal(created.activities.length, 1);
     assert.equal(created.activities[0].actor_id, ACTOR.id);
