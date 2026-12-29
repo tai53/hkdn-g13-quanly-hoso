@@ -1,12 +1,17 @@
-﻿const { test, before, after } = require('node:test');
+const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 
 const BASE = 'http://127.0.0.1:5000/api';
 const PASSWORD = process.env.TEST_PASSWORD || 'Test@1234';
 
-if (process.env.G13_094_QA !== 'g13_094_test') {
-  throw new Error('This test must run in the G13-094 QA environment.');
+const expectedQa = process.env.G13_094_QA;
+
+if (
+  !['g13_094_test', 'g13_095_test'].includes(expectedQa) ||
+  process.env.DB_NAME !== expectedQa
+) {
+  throw new Error('This test must run in an approved claim QA environment.');
 }
 
 const sessions = {};
