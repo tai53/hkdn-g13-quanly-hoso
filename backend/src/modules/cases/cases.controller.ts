@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Ip, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Ip, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
+import { CreateCaseActivityDto } from './dto/create-case-activity.dto';
 import { CreateCaseDto } from './dto/create-case.dto';
 import { SearchCasesQuery } from './dto/search-cases.query';
 import { CasesService } from './cases.service';
@@ -39,6 +40,25 @@ export class CasesController {
     return this.casesService.findOne(id, user, ip || null);
   }
 
+  // G13-094: Case Officer tự nhận hồ sơ chưa có người phụ trách.
+  @Post(':id/claim')
+  @HttpCode(200)
+  @RequirePermissions('CASE_UPDATE')
+  @ApiOperation({
+    summary: 'Tự nhận hồ sơ vụ việc',
+    description: 'Chỉ cán bộ xử lý được nhận hồ sơ chưa có người phụ trách.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID hoặc mã hồ sơ (code)',
+  })
+  claim(
+    @Param('id') id: string,
+    @CurrentUser() user: CurrentUserContext,
+  ) {
+    return this.casesService.claim(id, user);
+  }
+
   // POST /api/cases
   // Global JwtAuthGuard kiểm tra quyền CASE_CREATE trước khi tạo hồ sơ.
   @Post()
@@ -49,5 +69,26 @@ export class CasesController {
   })
   create(@Body() dto: CreateCaseDto, @CurrentUser() user: CurrentUserContext, @Ip() ip: string) {
     return this.casesService.create(dto, user, ip || null);
+  }
+
+  // POST /api/cases/:id/activities
+  @Post(':id/activities')
+  @RequirePermissions('ACTIVITY_CREATE')
+  @ApiOperation({
+    summary: 'Ghi nhận diễn biến xử lý hồ sơ',
+    description: 'Lưu diễn biến (người thực hiện, nội dung, thời điểm) và cập nhật trạng thái hồ sơ nếu có.',
+  })
+  @ApiParam({
+    name: 'id',
+    example: '44444444-4444-4444-4444-444444444401',
+    description: 'UUID hoặc mã hồ sơ (code)',
+  })
+  createActivity(
+    @Param('id') id: string,
+    @Body() dto: CreateCaseActivityDto,
+    @CurrentUser() user: CurrentUserContext,
+    @Ip() ip: string,
+  ) {
+    return this.casesService.createActivity(id, dto, user, ip || null);
   }
 }

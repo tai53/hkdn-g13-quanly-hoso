@@ -1,16 +1,19 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { PageResponse } from '../../common/types/page-response.interface';
 import { DatabaseService, DatabaseTransaction, NamedParams } from '../../database/database.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuditAction } from '../audit-logs/audit-logs.types';
+import { CreateCaseActivityDto } from './dto/create-case-activity.dto';
 import { CreateCaseDto } from './dto/create-case.dto';
 import { SearchCasesQuery } from './dto/search-cases.query';
 import {
   Attachment,
+  CASE_STATUSES,
   CaseActivity,
   CaseDetail,
   CaseRecord,
+  CaseStatus,
   CaseSummary,
   CreatedCase,
   Subject,
@@ -198,6 +201,71 @@ export class CasesService {
     }
   }
 
+  /**
+   * G13-094: Case Officer tự nhận hồ sơ chưa có người phụ trách.
+   * Người nhận được xác định từ CurrentUser, không lấy từ request body.
+   */
+  async claim(
+    idOrCode: string,
+    actor: CurrentUserContext,
+  ): Promise<CaseRecord> {
+    if (actor.role_code !== 'CASE_OFFICER') {
+      throw new ForbiddenException(
+        'Bạn không có quyền thực hiện thao tác này',
+      );
+    }
+
+    const rows = await this.db.queryNamed<CaseRecord>(
+      `UPDATE cases
+       SET assignee_id = :actor_id::uuid,
+           status = 'IN_PROGRESS',
+           updated_at = NOW()
+       WHERE (id::text = :key OR code = :key)
+         AND assignee_id IS NULL
+         AND status <> 'COMPLETED'
+       RETURNING *`,
+      {
+        key: idOrCode,
+        actor_id: actor.id,
+      },
+    );
+
+    if (rows.length > 0) {
+      return rows[0];
+    }
+
+    const existing = await this.db.queryNamed<
+      Pick<CaseRecord, 'assignee_id' | 'status'>
+    >(
+      `SELECT assignee_id, status
+       FROM cases
+       WHERE id::text = :key OR code = :key`,
+      { key: idOrCode },
+    );
+
+    if (!existing.length) {
+      throw new NotFoundException(
+        'Không tìm thấy hồ sơ vụ việc',
+      );
+    }
+
+    if (existing[0].assignee_id !== null) {
+      throw new ConflictException(
+        'Hồ sơ đã có người nhận',
+      );
+    }
+
+    if (existing[0].status === 'COMPLETED') {
+      throw new ConflictException(
+        'Hồ sơ đã hoàn tất',
+      );
+    }
+
+    throw new ConflictException(
+      'Không thể tự nhận hồ sơ tại thời điểm hiện tại',
+    );
+  }
+
   private async saveCaseWithReceivedActivity(dto: CreateCaseDto, actor: CurrentUserContext): Promise<CreatedCase> {
     const title = dto.title.trim();
     if (!title) {
@@ -258,6 +326,116 @@ export class CasesService {
       },
     );
     return { ...rows[0], actor_name: actor.full_name };
+  }
+
+  /**
+   * Ghi nhận diễn biến xử lý cho hồ sơ (G13-090).
+   * - Khóa dòng hồ sơ trong transaction để ghi nhận chính xác old_status / new_status và cập nhật trạng thái hồ sơ (nếu có).
+   * - Tự động gắn người thực hiện (actor_id từ người đăng nhập) và thời điểm tạo (created_at = NOW()).
+   * - Ghi nhật ký CREATE (SUCCESS/FAILED) theo hồ sơ tương ứng.
+   */
+  async createActivity(
+    idOrCode: string,
+    dto: CreateCaseActivityDto,
+    actor: CurrentUserContext,
+    ipAddress: string | null,
+  ): Promise<CaseActivity> {
+    let resolvedCaseId: string | null = null;
+    try {
+      const content = this.normalizeActivityContent(dto.content);
+      const requestedStatus = this.validateRequestedStatus(dto.new_status);
+
+      if (content === null && requestedStatus === undefined) {
+        throw new BadRequestException('Cần cung cấp nội dung diễn biến hoặc trạng thái mới');
+      }
+
+      const activity = await this.db.transaction(async (tx) => {
+        const caseRecord = await this.lockCaseByIdOrCode(tx, idOrCode);
+        if (!caseRecord) {
+          throw new NotFoundException('Không tìm thấy hồ sơ vụ việc');
+        }
+        resolvedCaseId = caseRecord.id;
+
+        const hasStatusChange = requestedStatus !== undefined && requestedStatus !== caseRecord.status;
+        if (requestedStatus !== undefined && !hasStatusChange && content === null) {
+          throw new BadRequestException('Trạng thái mới phải khác trạng thái hiện tại');
+        }
+
+        const oldStatus = hasStatusChange ? caseRecord.status : null;
+        const newStatus = hasStatusChange ? requestedStatus : null;
+
+        if (hasStatusChange) {
+          await tx.queryNamed(
+            `UPDATE cases
+             SET status = :new_status, updated_at = NOW()
+             WHERE id = :case_id::uuid`,
+            { case_id: caseRecord.id, new_status: newStatus },
+          );
+        }
+
+        const rows = await tx.queryNamed<CaseActivity>(
+          `INSERT INTO case_activities (case_id, actor_id, content, old_status, new_status)
+           VALUES (:case_id::uuid, :actor_id::uuid, :content, :old_status, :new_status)
+           RETURNING *`,
+          {
+            case_id: caseRecord.id,
+            actor_id: actor.id,
+            content,
+            old_status: oldStatus,
+            new_status: newStatus,
+          },
+        );
+        return { ...rows[0], actor_name: actor.full_name };
+      });
+
+      await this.logAction(actor, ipAddress, activity.case_id, 'CREATE', 'SUCCESS');
+      return activity;
+    } catch (error) {
+      await this.logAction(actor, ipAddress, resolvedCaseId, 'CREATE', 'FAILED');
+      throw error;
+    }
+  }
+
+  private normalizeActivityContent(value: unknown): string | null {
+    if (value === undefined) {
+      return null;
+    }
+    if (typeof value !== 'string') {
+      throw new BadRequestException('content phải là chuỗi');
+    }
+    const trimmed = value.trim();
+    if (trimmed.length === 0) {
+      throw new BadRequestException('content không được để trống');
+    }
+    return trimmed;
+  }
+
+  private validateRequestedStatus(value: unknown): CaseStatus | undefined {
+    if (value === undefined) {
+      return undefined;
+    }
+    if (typeof value !== 'string' || !CASE_STATUSES.includes(value as CaseStatus)) {
+      throw new BadRequestException(`new_status phải là một trong: ${CASE_STATUSES.join(', ')}`);
+    }
+    return value as CaseStatus;
+  }
+
+  private async lockCaseByIdOrCode(
+    tx: DatabaseTransaction,
+    idOrCode: string,
+  ): Promise<{ id: string; status: CaseStatus } | null> {
+    const key = typeof idOrCode === 'string' ? idOrCode.trim() : '';
+    if (!key) {
+      return null;
+    }
+    const rows = await tx.queryNamed<{ id: string; status: CaseStatus }>(
+      `SELECT id, status
+       FROM cases
+       WHERE code = :key OR id::text = :key
+       FOR UPDATE`,
+      { key },
+    );
+    return rows[0] ?? null;
   }
 
   /** AuditLogsService.log() tự bắt lỗi, không làm hỏng luồng nghiệp vụ chính. */
