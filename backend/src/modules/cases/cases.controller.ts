@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Ip, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Ip, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
@@ -38,6 +38,25 @@ export class CasesController {
   })
   findOne(@Param('id') id: string, @CurrentUser() user: CurrentUserContext, @Ip() ip: string) {
     return this.casesService.findOne(id, user, ip || null);
+  }
+
+  // G13-094: Case Officer tự nhận hồ sơ chưa có người phụ trách.
+  @Post(':id/claim')
+  @HttpCode(200)
+  @RequirePermissions('CASE_UPDATE')
+  @ApiOperation({
+    summary: 'Tự nhận hồ sơ vụ việc',
+    description: 'Chỉ cán bộ xử lý được nhận hồ sơ chưa có người phụ trách.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID hoặc mã hồ sơ (code)',
+  })
+  claim(
+    @Param('id') id: string,
+    @CurrentUser() user: CurrentUserContext,
+  ) {
+    return this.casesService.claim(id, user);
   }
 
   // POST /api/cases

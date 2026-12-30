@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { PageResponse } from '../../common/types/page-response.interface';
 import { DatabaseService, DatabaseTransaction, NamedParams } from '../../database/database.service';
@@ -199,6 +199,71 @@ export class CasesService {
       await this.logAction(actor, ipAddress, null, 'CREATE', 'FAILED');
       throw error;
     }
+  }
+
+  /**
+   * G13-094: Case Officer tự nhận hồ sơ chưa có người phụ trách.
+   * Người nhận được xác định từ CurrentUser, không lấy từ request body.
+   */
+  async claim(
+    idOrCode: string,
+    actor: CurrentUserContext,
+  ): Promise<CaseRecord> {
+    if (actor.role_code !== 'CASE_OFFICER') {
+      throw new ForbiddenException(
+        'Bạn không có quyền thực hiện thao tác này',
+      );
+    }
+
+    const rows = await this.db.queryNamed<CaseRecord>(
+      `UPDATE cases
+       SET assignee_id = :actor_id::uuid,
+           status = 'IN_PROGRESS',
+           updated_at = NOW()
+       WHERE (id::text = :key OR code = :key)
+         AND assignee_id IS NULL
+         AND status <> 'COMPLETED'
+       RETURNING *`,
+      {
+        key: idOrCode,
+        actor_id: actor.id,
+      },
+    );
+
+    if (rows.length > 0) {
+      return rows[0];
+    }
+
+    const existing = await this.db.queryNamed<
+      Pick<CaseRecord, 'assignee_id' | 'status'>
+    >(
+      `SELECT assignee_id, status
+       FROM cases
+       WHERE id::text = :key OR code = :key`,
+      { key: idOrCode },
+    );
+
+    if (!existing.length) {
+      throw new NotFoundException(
+        'Không tìm thấy hồ sơ vụ việc',
+      );
+    }
+
+    if (existing[0].assignee_id !== null) {
+      throw new ConflictException(
+        'Hồ sơ đã có người nhận',
+      );
+    }
+
+    if (existing[0].status === 'COMPLETED') {
+      throw new ConflictException(
+        'Hồ sơ đã hoàn tất',
+      );
+    }
+
+    throw new ConflictException(
+      'Không thể tự nhận hồ sơ tại thời điểm hiện tại',
+    );
   }
 
   private async saveCaseWithReceivedActivity(dto: CreateCaseDto, actor: CurrentUserContext): Promise<CreatedCase> {
