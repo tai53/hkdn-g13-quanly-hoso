@@ -156,6 +156,7 @@ interface AuditLogInput {
 | Hàm | Tham số | Kết quả |
 |---|---|---|
 | `AuditLogsService.log(input)` | `input: AuditLogInput` | `Promise<void>` |
+| `AuditLogsService.logInTransaction(tx, input)` | `DatabaseTransaction, AuditLogInput` | `Promise<void>` |
 
 `log` ghi vào `audit_logs`; `user_id`, `username`, `case_id` và `ip_address`
 theo nullability của schema. Với hoạt động không gắn hồ sơ, `case_id` là
@@ -178,6 +179,11 @@ tài khoản, `user_id` là `null`, còn `username` lưu username đã nhập.
 throw/reject lỗi audit ra caller. Lỗi audit không được làm hỏng luồng nghiệp
 vụ chính. Không ghi mật khẩu, `password_hash`, token hay nội dung nhạy cảm vào
 log.
+
+G13-096: `logInTransaction` dùng connection của transaction do nghiệp vụ gọi
+truyền vào, không tự bắt lỗi. Claim ghi ASSIGN SUCCESS trong cùng transaction
+với hồ sơ và diễn biến; ASSIGN FAILED được ghi best-effort sau rollback.
+Các caller hiện hữu vẫn dùng `log` với hành vi không đổi.
 
 API đọc nhật ký `GET /api/audit-logs` yêu cầu đăng nhập và quyền
 `AUDIT_LOG_VIEW`. Query hỗ trợ `account` (tìm username/họ tên), `user_id`,

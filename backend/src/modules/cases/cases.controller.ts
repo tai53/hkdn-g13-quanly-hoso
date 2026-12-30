@@ -55,8 +55,9 @@ export class CasesController {
   claim(
     @Param('id') id: string,
     @CurrentUser() user: CurrentUserContext,
+    @Ip() ip: string,
   ) {
-    return this.casesService.claim(id, user);
+    return this.casesService.claim(id, user, ip || null);
   }
 
   // POST /api/cases

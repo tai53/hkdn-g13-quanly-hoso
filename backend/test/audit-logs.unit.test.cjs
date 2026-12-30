@@ -225,3 +225,34 @@ test('UT054-09: Invalid text input does not escape', async () => {
   assert.equal(calls.length, 0);
   assert.equal(errors.length, 1);
 });
+
+test('G13-096 strict audit writes on supplied transaction and truncates text', async () => {
+  const { service, calls } = setup();
+  const txCalls = [];
+  await service.logInTransaction({
+    async query(sql, params) { txCalls.push({ sql, params }); return []; },
+  }, { ...validInput, action: 'ASSIGN', username: 'a'.repeat(60) });
+  assert.equal(calls.length, 0);
+  assert.equal(txCalls.length, 1);
+  assert.equal(txCalls[0].params[1].length, 50);
+  assert.equal(txCalls[0].params[3], 'ASSIGN');
+});
+
+test('G13-096 strict audit propagates database failure', async () => {
+  const { service, calls } = setup();
+  const error = new Error('transaction insert failed');
+  await assert.rejects(
+    () => service.logInTransaction({ async query() { throw error; } }, validInput),
+    err => err === error,
+  );
+  assert.equal(calls.length, 0);
+});
+
+test('G13-096 strict audit rejects invalid action without writing', async () => {
+  const { service } = setup();
+  await assert.rejects(
+    () => service.logInTransaction({ async query() { assert.fail('unexpected query'); } },
+      { ...validInput, action: 'INVALID' }),
+    TypeError,
+  );
+});

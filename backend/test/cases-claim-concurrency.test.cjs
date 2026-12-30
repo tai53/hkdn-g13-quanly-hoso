@@ -7,7 +7,7 @@ const BASE = 'http://127.0.0.1:5000/api';
 const PASSWORD = process.env.TEST_PASSWORD || 'Test@1234';
 const RUN_ID = Date.now().toString(36);
 
-if (process.env.DB_NAME !== 'g13_095_test') {
+if (!['g13_095_test', 'g13_096_test'].includes(process.env.DB_NAME)) {
   throw new Error('Wrong QA database configuration');
 }
 
@@ -123,6 +123,20 @@ async function verifyDatabase(caseId, ownerId) {
   assert.equal(result.rows.length, 1);
   assert.equal(result.rows[0].assignee_id, ownerId);
   assert.equal(result.rows[0].status, 'IN_PROGRESS');
+  const activities = await pool.query(
+    `SELECT actor_id, old_status, new_status FROM case_activities
+     WHERE case_id = $1::uuid AND content = $2`,
+    [caseId, 'Tự nhận hồ sơ vụ việc'],
+  );
+  assert.deepEqual(activities.rows, [
+    { actor_id: ownerId, old_status: 'RECEIVED', new_status: 'IN_PROGRESS' },
+  ]);
+  const audit = await pool.query(
+    `SELECT user_id FROM audit_logs
+     WHERE case_id = $1::uuid AND action = 'ASSIGN' AND result = 'SUCCESS'`,
+    [caseId],
+  );
+  assert.deepEqual(audit.rows, [{ user_id: ownerId }]);
 }
 
 async function assertSingleWinner(caseItem, results) {
@@ -144,6 +158,12 @@ async function assertSingleWinner(caseItem, results) {
   assert.equal(winner.body.status, 'IN_PROGRESS');
 
   await verifyDatabase(caseItem.id, winner.actor.id);
+  const failed = await pool.query(
+    `SELECT COUNT(*)::int AS n FROM audit_logs
+     WHERE case_id = $1::uuid AND action = 'ASSIGN' AND result = 'FAILED'`,
+    [caseItem.id],
+  );
+  assert.equal(failed.rows[0].n, conflicts.length);
 
   console.log(
     `CASE=${caseItem.code}` +
@@ -174,8 +194,8 @@ before(async () => {
     'SELECT current_database() AS db, current_user AS usr',
   );
 
-  assert.equal(identity.rows[0].db, 'g13_095_test');
-  assert.equal(identity.rows[0].usr, 'g13_095_test_user');
+  assert.equal(identity.rows[0].db, process.env.DB_NAME);
+  assert.equal(identity.rows[0].usr, process.env.DB_NAME + '_user');
 
   const isolation = await pool.query(
     'SHOW default_transaction_isolation',
@@ -302,7 +322,7 @@ test(
         claim(item.id, officers[1]),
       ]);
 
-      // Wait until both API updates are blocked by
+      // Wait until both claim requests are blocked by
       // the controlled row lock or its blocking chain.
       const deadline = Date.now() + 8000;
 
@@ -313,7 +333,9 @@ test(
            FROM pg_stat_activity
            WHERE datname = current_database()
              AND wait_event_type = 'Lock'
-             AND lower(ltrim(query)) LIKE 'update cases%'`,
+             AND (lower(ltrim(query)) LIKE 'update cases%'
+                  OR (lower(ltrim(query)) LIKE 'select id, assignee_id, status%'
+                      AND lower(query) LIKE '%for update%'))`,
         );
 
         const tied = new Set([lockerPid]);
@@ -344,7 +366,7 @@ test(
       }
 
       console.log(
-        `CONTROLLED_LOCK_BLOCKED_API_UPDATES=${blockedCount}`,
+        `CONTROLLED_LOCK_BLOCKED_CLAIM_REQUESTS=${blockedCount}`,
       );
 
     } finally {
@@ -363,7 +385,7 @@ test(
 
     assert.ok(
       blockedCount >= 2,
-      'Could not prove two concurrent blocked UPDATE requests',
+      'Could not prove two concurrent blocked claim requests',
     );
 
     for (const result of settled) {
@@ -440,6 +462,11 @@ test('CC-07 Already assigned case', async () => {
   }
 
   await verifyDatabase(item.id, officers[0].id);
+  const failed = await pool.query(
+    "SELECT COUNT(*)::int AS n FROM audit_logs WHERE case_id = $1::uuid AND action = 'ASSIGN' AND result = 'FAILED'",
+    [item.id],
+  );
+  assert.equal(failed.rows[0].n, rejected.length);
 });
 
 test('CC-08 Authorized and unauthorized requests', async () => {
