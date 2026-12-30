@@ -150,3 +150,19 @@ test('CU-08 Controller requires CASE_UPDATE permission', () => {
 
   assert.deepEqual(permissions, ['CASE_UPDATE']);
 });
+
+test('CU-09 Unassigned IN_PROGRESS case returns 409 and claim SQL requires RECEIVED', async () => {
+  const { service, calls } = createService([
+    [],
+    [{ assignee_id: null, status: 'IN_PROGRESS' }],
+  ]);
+
+  await assert.rejects(
+    () => service.claim(caseId, actor),
+    err => err.getStatus() === 409,
+  );
+
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].sql, /AND\s+assignee_id\s+IS\s+NULL/i);
+  assert.match(calls[0].sql, /AND\s+status\s*=\s*'RECEIVED'/i);
+});

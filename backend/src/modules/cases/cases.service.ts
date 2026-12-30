@@ -260,7 +260,7 @@ export class CasesService {
   }
 
   /**
-   * G13-094: Case Officer tự nhận hồ sơ chưa có người phụ trách.
+   * G13-094: Case Officer tự nhận hồ sơ RECEIVED chưa có người phụ trách.
    * Người nhận được xác định từ CurrentUser, không lấy từ request body.
    */
   async claim(
@@ -280,7 +280,7 @@ export class CasesService {
            updated_at = NOW()
        WHERE (id::text = :key OR code = :key)
          AND assignee_id IS NULL
-         AND status <> 'COMPLETED'
+         AND status = 'RECEIVED'
        RETURNING *`,
       {
         key: idOrCode,
@@ -316,6 +316,12 @@ export class CasesService {
     if (existing[0].status === 'COMPLETED') {
       throw new ConflictException(
         'Hồ sơ đã hoàn tất',
+      );
+    }
+
+    if (existing[0].status !== 'RECEIVED') {
+      throw new ConflictException(
+        'Hồ sơ không ở trạng thái chờ tiếp nhận xử lý',
       );
     }
 

@@ -276,3 +276,47 @@ test('CL-12 Claim by case code succeeds', async () => {
   assert.equal(res.body.assignee_id, officer2.id);
   assert.equal(res.body.status, 'IN_PROGRESS');
 });
+
+async function assertUnassignedStatusCannotBeClaimed(status) {
+  const item = await createCase(`HOTFIX ${status}`);
+  const token = sessions.officer.access_token;
+  const path = `/cases/${item.id}`;
+
+  // Use the existing activity API to create a real, unassigned non-RECEIVED case.
+  const transition = await request('POST', `${path}/activities`, token, {
+    content: 'QA G13-094: change status before claim',
+    new_status: status,
+  });
+  assert.equal(transition.status, 201, 'Fixture status transition must succeed');
+  assert.equal(transition.body.new_status, status);
+
+  const before = await request('GET', path, token);
+  assert.equal(before.status, 200);
+  assert.equal(before.body.status, status);
+  assert.equal(before.body.assignee_id, null);
+  assert.ok(before.body.updated_at);
+  assert.ok(Array.isArray(before.body.activities));
+
+  for (const key of [item.id, item.code]) {
+    const res = await claim(key, token);
+    assert.equal(res.status, 409, `Unassigned ${status} case must reject claim (${key})`);
+  }
+
+  const after = await request('GET', path, token);
+  assert.equal(after.status, 200);
+  assert.equal(after.body.status, status);
+  assert.equal(after.body.assignee_id, null);
+  assert.equal(after.body.updated_at, before.body.updated_at);
+  assert.equal(after.body.created_by, before.body.created_by);
+  assert.deepEqual(after.body.activities, before.body.activities);
+
+  console.log(`HOTFIX_CASE=${item.code} STATUS=${status} HTTP_409_BY_UUID_AND_CODE=PASS DB_CHECK=PASS`);
+}
+
+test('CL-13 Unassigned IN_PROGRESS case returns 409 without mutation', async () => {
+  await assertUnassignedStatusCannotBeClaimed('IN_PROGRESS');
+});
+
+test('CL-14 Unassigned COMPLETED case returns 409 without mutation', async () => {
+  await assertUnassignedStatusCannotBeClaimed('COMPLETED');
+});

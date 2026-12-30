@@ -40,13 +40,13 @@ export class CasesController {
     return this.casesService.findOne(id, user, ip || null);
   }
 
-  // G13-094: Case Officer tự nhận hồ sơ chưa có người phụ trách.
+  // G13-094: Case Officer tự nhận hồ sơ RECEIVED chưa có người phụ trách.
   @Post(':id/claim')
   @HttpCode(200)
   @RequirePermissions('CASE_UPDATE')
   @ApiOperation({
     summary: 'Tự nhận hồ sơ vụ việc',
-    description: 'Chỉ cán bộ xử lý được nhận hồ sơ chưa có người phụ trách.',
+    description: 'Chỉ cán bộ xử lý được nhận hồ sơ RECEIVED chưa có người phụ trách. Hồ sơ đã được nhận hoặc không ở trạng thái RECEIVED trả HTTP 409.',
   })
   @ApiParam({
     name: 'id',
