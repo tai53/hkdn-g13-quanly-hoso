@@ -33,6 +33,7 @@ export interface CaseSearchParams {
   keyword?: string;
   status?: CaseStatus;
   assignee_id?: string;
+  unassigned?: 'true' | 'false';
   from?: string;
   to?: string;
   page?: number;

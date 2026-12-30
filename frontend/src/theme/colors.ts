@@ -58,6 +58,8 @@ export const colors = {
   statusDoneBg: '#dcfce7',
   statusDoneText: '#166534',
   brandDark: '#1f2937',
+  sidebarActiveBg: '#608be6',
+  sidebarHoverBg: '#f0f5ff',
   cardShadow: 'rgba(15, 23, 42, 0.06)',
   modalShadow: 'rgba(0, 0, 0, 0.18)',
 } as const;
