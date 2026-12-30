@@ -37,7 +37,7 @@ function setup(queryImplementation = async () => []) {
   return { service, calls, errors };
 }
 
-test('UT054-01: All six valid actions and SQL parameters', async () => {
+test('UT054-01: All seven valid actions and SQL parameters', async () => {
   const { service, calls, errors } = setup();
 
   const actions = [
@@ -45,6 +45,7 @@ test('UT054-01: All six valid actions and SQL parameters', async () => {
     'LOGOUT',
     'CREATE',
     'UPDATE',
+    'ASSIGN',
     'DEACTIVATE',
     'VIEW',
   ];
@@ -73,7 +74,7 @@ test('UT054-01: All six valid actions and SQL parameters', async () => {
     ]);
   }
 
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 7);
   assert.equal(errors.length, 0);
 });
 
@@ -224,4 +225,36 @@ test('UT054-09: Invalid text input does not escape', async () => {
 
   assert.equal(calls.length, 0);
   assert.equal(errors.length, 1);
+});
+
+
+test('UT096-01: Transactional ASSIGN writes through the supplied connection only', async () => {
+  const { service, calls, errors } = setup();
+  const txCalls = [];
+  const tx = { async query(sql, params) { txCalls.push({ sql, params }); return []; } };
+  const input = { ...validInput, action: 'ASSIGN', username: 'A'.repeat(60) };
+  await service.logInTransaction(tx, input);
+  assert.equal(calls.length, 0);
+  assert.equal(errors.length, 0);
+  assert.equal(txCalls.length, 1);
+  assert.match(txCalls[0].sql, /INSERT INTO audit_logs/);
+  assert.deepEqual(txCalls[0].params, [
+    input.user_id, 'A'.repeat(50), input.case_id, 'ASSIGN', 'SUCCESS', input.ip_address,
+  ]);
+});
+
+test('UT096-02: Transactional database errors are propagated', async () => {
+  const { service, calls } = setup();
+  const error = new Error('test insert failed');
+  const tx = { async query() { throw error; } };
+  await assert.rejects(() => service.logInTransaction(tx, { ...validInput, action: 'ASSIGN' }), err => err === error);
+  assert.equal(calls.length, 0);
+});
+
+test('UT096-03: Invalid transactional action or result rejects without SQL', async () => {
+  const { service, calls } = setup();
+  const tx = { async query() { assert.fail('Unexpected SQL'); } };
+  await assert.rejects(() => service.logInTransaction(tx, { ...validInput, action: 'INVALID' }), TypeError);
+  await assert.rejects(() => service.logInTransaction(tx, { ...validInput, result: 'INVALID' }), TypeError);
+  assert.equal(calls.length, 0);
 });

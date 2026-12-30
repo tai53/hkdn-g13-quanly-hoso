@@ -123,6 +123,31 @@ async function verifyDatabase(caseId, ownerId) {
   assert.equal(result.rows.length, 1);
   assert.equal(result.rows[0].assignee_id, ownerId);
   assert.equal(result.rows[0].status, 'IN_PROGRESS');
+
+  // G13-096: each winner has exactly one initial activity + one claim activity.
+  const activity = await pool.query(
+    'SELECT actor_id, content, old_status, new_status FROM case_activities WHERE case_id = $1',
+    [caseId],
+  );
+  assert.equal(activity.rows.length, 2);
+  const claimActivities = activity.rows.filter(row => row.content === 'Tự nhận hồ sơ vụ việc');
+  assert.deepEqual(claimActivities, [{
+    actor_id: ownerId,
+    content: 'Tự nhận hồ sơ vụ việc',
+    old_status: 'RECEIVED',
+    new_status: 'IN_PROGRESS',
+  }]);
+
+  // No additional CREATE/UPDATE/ASSIGN log, including from losing requests.
+  const audit = await pool.query(
+    'SELECT user_id, action, result FROM audit_logs WHERE case_id = $1',
+    [caseId],
+  );
+  assert.equal(audit.rows.length, 2);
+  assert.equal(audit.rows.filter(row => row.action === 'CREATE' && row.result === 'SUCCESS').length, 1);
+  assert.deepEqual(audit.rows.filter(row => row.action === 'ASSIGN'), [{
+    user_id: ownerId, action: 'ASSIGN', result: 'SUCCESS',
+  }]);
 }
 
 async function assertSingleWinner(caseItem, results) {

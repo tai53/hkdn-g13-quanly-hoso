@@ -1,4 +1,4 @@
-export const AUDIT_ACTIONS = ['LOGIN', 'LOGOUT', 'CREATE', 'UPDATE', 'DEACTIVATE', 'VIEW'] as const;
+export const AUDIT_ACTIONS = ['LOGIN', 'LOGOUT', 'CREATE', 'UPDATE', 'ASSIGN', 'DEACTIVATE', 'VIEW'] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 export const AUDIT_RESULTS = ['SUCCESS', 'FAILED'] as const;
