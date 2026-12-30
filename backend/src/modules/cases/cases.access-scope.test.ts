@@ -39,13 +39,13 @@ describe('buildCaseAccessScope', () => {
     assert.deepEqual(scope.params, {});
   });
 
-  it('SYSTEM_ADMIN và role chưa xác định giữ nguyên hành vi không tự mở scope', () => {
+  it('role ngoài danh sách được fail-closed', () => {
     assert.deepEqual(buildCaseAccessScope(actor('SYSTEM_ADMIN')), {
-      condition: 'TRUE',
+      condition: 'FALSE',
       params: {},
     });
     assert.deepEqual(buildCaseAccessScope(actor('UNKNOWN_ROLE')), {
-      condition: 'TRUE',
+      condition: 'FALSE',
       params: {},
     });
   });

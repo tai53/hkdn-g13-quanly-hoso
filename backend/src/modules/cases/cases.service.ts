@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { PageResponse } from '../../common/types/page-response.interface';
 import { DatabaseService, DatabaseTransaction, NamedParams } from '../../database/database.service';
@@ -56,7 +56,7 @@ export function buildCaseAccessScope(actor: CurrentUserContext): CaseAccessScope
         params: {},
       };
     default:
-      return { condition: 'TRUE', params: {} };
+      return { condition: 'FALSE', params: {} };
   }
 }
 
@@ -259,6 +259,71 @@ export class CasesService {
     }
   }
 
+  /**
+   * G13-094: Case Officer tự nhận hồ sơ chưa có người phụ trách.
+   * Người nhận được xác định từ CurrentUser, không lấy từ request body.
+   */
+  async claim(
+    idOrCode: string,
+    actor: CurrentUserContext,
+  ): Promise<CaseRecord> {
+    if (actor.role_code !== 'CASE_OFFICER') {
+      throw new ForbiddenException(
+        'Bạn không có quyền thực hiện thao tác này',
+      );
+    }
+
+    const rows = await this.db.queryNamed<CaseRecord>(
+      `UPDATE cases
+       SET assignee_id = :actor_id::uuid,
+           status = 'IN_PROGRESS',
+           updated_at = NOW()
+       WHERE (id::text = :key OR code = :key)
+         AND assignee_id IS NULL
+         AND status <> 'COMPLETED'
+       RETURNING *`,
+      {
+        key: idOrCode,
+        actor_id: actor.id,
+      },
+    );
+
+    if (rows.length > 0) {
+      return rows[0];
+    }
+
+    const existing = await this.db.queryNamed<
+      Pick<CaseRecord, 'assignee_id' | 'status'>
+    >(
+      `SELECT assignee_id, status
+       FROM cases
+       WHERE id::text = :key OR code = :key`,
+      { key: idOrCode },
+    );
+
+    if (!existing.length) {
+      throw new NotFoundException(
+        'Không tìm thấy hồ sơ vụ việc',
+      );
+    }
+
+    if (existing[0].assignee_id !== null) {
+      throw new ConflictException(
+        'Hồ sơ đã có người nhận',
+      );
+    }
+
+    if (existing[0].status === 'COMPLETED') {
+      throw new ConflictException(
+        'Hồ sơ đã hoàn tất',
+      );
+    }
+
+    throw new ConflictException(
+      'Không thể tự nhận hồ sơ tại thời điểm hiện tại',
+    );
+  }
+
   private async saveCaseWithReceivedActivity(dto: CreateCaseDto, actor: CurrentUserContext): Promise<CreatedCase> {
     const title = dto.title.trim();
     if (!title) {
@@ -340,6 +405,7 @@ export class CasesService {
     ipAddress: string | null,
   ): Promise<CaseActivity> {
     let resolvedCaseId: string | null = null;
+    const scope = buildCaseAccessScope(actor);
     try {
       const content = this.normalizeActivityContent(dto.content);
       const requestedStatus = this.validateRequestedStatus(dto.new_status);
@@ -349,7 +415,7 @@ export class CasesService {
       }
 
       const activity = await this.db.transaction(async (tx) => {
-        const caseRecord = await this.lockCaseByIdOrCode(tx, idOrCode);
+        const caseRecord = await this.lockCaseByIdOrCode(tx, idOrCode, scope);
         if (!caseRecord) {
           throw new NotFoundException('Không tìm thấy hồ sơ vụ việc');
         }
@@ -422,6 +488,7 @@ export class CasesService {
   private async lockCaseByIdOrCode(
     tx: DatabaseTransaction,
     idOrCode: string,
+    scope: CaseAccessScope,
   ): Promise<{ id: string; status: CaseStatus } | null> {
     const key = typeof idOrCode === 'string' ? idOrCode.trim() : '';
     if (!key) {
@@ -429,10 +496,11 @@ export class CasesService {
     }
     const rows = await tx.queryNamed<{ id: string; status: CaseStatus }>(
       `SELECT id, status
-       FROM cases
-       WHERE code = :key OR id::text = :key
+       FROM cases c
+       WHERE (c.code = :key OR c.id::text = :key)
+         AND ${scope.condition}
        FOR UPDATE`,
-      { key },
+      { key, ...scope.params },
     );
     return rows[0] ?? null;
   }

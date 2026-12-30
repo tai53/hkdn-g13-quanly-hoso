@@ -264,6 +264,12 @@ test('IT-17b CASE_OFFICER xem đúng scope: hồ sơ của mình/unassigned đư
     403,
   );
 
+  const outOfScopeActivity = await api('POST', `/cases/${ctx.otherOfficerCase.id}/activities`, {
+    token: ctx.officerToken,
+    body: { content: 'Không được ghi diễn biến ngoài phạm vi' },
+  });
+  assert.equal(outOfScopeActivity.status, 404);
+
   const list = await api('GET', '/cases', {
     token: ctx.officerToken,
     query: { status: 'RECEIVED', limit: 100 },

@@ -10,7 +10,7 @@ export interface CaseRecord {
   summary: string | null;
   status: CaseStatus;
   assignee_id: string | null;
-  created_by: string;
+  created_by: string | null;
   created_at: Date;
   updated_at: Date;
 }
