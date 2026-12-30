@@ -37,6 +37,7 @@ const ENDPOINTS = [
   { method: 'POST', path: '/cases', allowed: ['tiepnhan01'], ok: 400 },
   { method: 'POST', path: '/cases/{id}/claim', allowed: ['xuly01'], ok: 404 },
   { method: 'GET', path: '/cases/{id}', allowed: ['tiepnhan01', 'xuly01', 'quanly01'], ok: 404 },
+  { method: 'POST', path: '/cases/{id}/activities', allowed: ['xuly01'], ok: 400 },
   { method: 'GET', path: '/audit-logs', allowed: ['admin'], ok: 200 },
 ];
 

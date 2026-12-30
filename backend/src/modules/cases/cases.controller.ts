@@ -20,8 +20,8 @@ export class CasesController {
     summary: 'Tra cứu hồ sơ vụ việc',
     description: 'Lọc theo mã/tiêu đề, trạng thái, cán bộ xử lý, khoảng thời gian tiếp nhận; trả { items, total, page, limit }, mới nhất trước.',
   })
-  search(@Query() query: SearchCasesQuery) {
-    return this.casesService.search(query);
+  search(@Query() query: SearchCasesQuery, @CurrentUser() user: CurrentUserContext) {
+    return this.casesService.search(query, user);
   }
 
   // GET /api/cases/:id (nhận UUID hoặc mã hồ sơ HS-2026-0001)
