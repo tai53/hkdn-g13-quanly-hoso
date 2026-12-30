@@ -137,6 +137,7 @@ type AuditAction =
   | 'LOGOUT'
   | 'CREATE'
   | 'UPDATE'
+  | 'ASSIGN'
   | 'DEACTIVATE'
   | 'VIEW';
 
@@ -166,9 +167,12 @@ Trước khi INSERT, `log` tự cắt `username` tối đa 50 ký tự và `ip_a
 `null` được giữ nguyên.
 
 Quy ước hành động: `LOGIN`/`LOGOUT` cho xác thực; `CREATE`/`UPDATE` cho tạo
-mới/cập nhật dữ liệu; `DEACTIVATE` cho vô hiệu hóa tài khoản hoặc bản ghi;
-`VIEW` cho truy cập dữ liệu cần kiểm toán. `result` ghi `SUCCESS` hoặc
-`FAILED`, bao gồm cả lần đăng nhập thất bại.
+mới/cập nhật dữ liệu; `ASSIGN` cho thao tác phân công hoặc tự nhận hồ sơ;
+`DEACTIVATE` cho vô hiệu hóa tài khoản hoặc bản ghi; `VIEW` cho truy cập dữ
+liệu cần kiểm toán. `result` ghi `SUCCESS` hoặc `FAILED`, bao gồm cả lần
+đăng nhập thất bại và lần thử bằng username chưa tồn tại. Với username chưa có
+tài khoản, `user_id` là `null`, còn `username` lưu username đã nhập.
+`created_at` do database tự ghi thời điểm xảy ra thao tác.
 
 `log` tự bắt lỗi khi ghi audit, ghi lỗi bằng logger phía server và không
 throw/reject lỗi audit ra caller. Lỗi audit không được làm hỏng luồng nghiệp
