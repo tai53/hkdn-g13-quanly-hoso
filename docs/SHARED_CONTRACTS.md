@@ -137,7 +137,6 @@ type AuditAction =
   | 'LOGOUT'
   | 'CREATE'
   | 'UPDATE'
-  | 'ASSIGN'
   | 'DEACTIVATE'
   | 'VIEW';
 
@@ -166,8 +165,7 @@ Trước khi INSERT, `log` tự cắt `username` tối đa 50 ký tự và `ip_a
 đa 45 ký tự để khớp `VARCHAR(50)` và `VARCHAR(45)` trong schema. Giá trị
 `null` được giữ nguyên.
 
-Quy ước hành động: `LOGIN`/`LOGOUT` cho xác thực; `CREATE`/`UPDATE` cho tạo
-mới/cập nhật dữ liệu; `ASSIGN` cho thao tác phân công hoặc tự nhận hồ sơ;
+Quy ước hành động: `LOGIN`/`LOGOUT` cho xác thực; `CREATE`/`UPDATE` cho tạo mới/cập nhật dữ liệu;
 `DEACTIVATE` cho vô hiệu hóa tài khoản hoặc bản ghi; `VIEW` cho truy cập dữ
 liệu cần kiểm toán. `result` ghi `SUCCESS` hoặc `FAILED`, bao gồm cả lần
 đăng nhập thất bại và lần thử bằng username chưa tồn tại. Với username chưa có

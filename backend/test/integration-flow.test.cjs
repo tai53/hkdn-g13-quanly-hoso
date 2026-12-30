@@ -310,6 +310,9 @@ test('IT-22 POST /auth/logout: 200 và ghi nhật ký LOGOUT', async () => {
     query: { user_id: ctx.intakeUser.id, action: 'LOGOUT', limit: 1 },
   });
   assert.equal(logs.body.items[0]?.action, 'LOGOUT');
+  assert.equal(logs.body.items[0]?.username, ctx.intakeUser.username);
+  assert.equal(logs.body.items[0]?.case_id, null);
+  assert.equal(logs.body.items[0]?.result, 'SUCCESS');
 });
 
 test('IT-23 Token đã đăng xuất bị thu hồi: gọi API nào cũng trả 401 (G13-078)', async () => {

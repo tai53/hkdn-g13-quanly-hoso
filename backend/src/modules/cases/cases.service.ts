@@ -332,7 +332,7 @@ export class CasesService {
    * Ghi nhận diễn biến xử lý cho hồ sơ (G13-090).
    * - Khóa dòng hồ sơ trong transaction để ghi nhận chính xác old_status / new_status và cập nhật trạng thái hồ sơ (nếu có).
    * - Tự động gắn người thực hiện (actor_id từ người đăng nhập) và thời điểm tạo (created_at = NOW()).
-   * - Ghi nhật ký CREATE (SUCCESS/FAILED) theo hồ sơ tương ứng.
+   * - Ghi nhật ký CREATE khi chỉ thêm diễn biến, UPDATE khi đồng thời đổi trạng thái.
    */
   async createActivity(
     idOrCode: string,
@@ -341,6 +341,7 @@ export class CasesService {
     ipAddress: string | null,
   ): Promise<CaseActivity> {
     let resolvedCaseId: string | null = null;
+    let auditAction: AuditAction = 'CREATE';
     try {
       const content = this.normalizeActivityContent(dto.content);
       const requestedStatus = this.validateRequestedStatus(dto.new_status);
@@ -357,6 +358,7 @@ export class CasesService {
         resolvedCaseId = caseRecord.id;
 
         const hasStatusChange = requestedStatus !== undefined && requestedStatus !== caseRecord.status;
+        if (hasStatusChange) auditAction = 'UPDATE';
         if (requestedStatus !== undefined && !hasStatusChange && content === null) {
           throw new BadRequestException('Trạng thái mới phải khác trạng thái hiện tại');
         }
@@ -388,10 +390,10 @@ export class CasesService {
         return { ...rows[0], actor_name: actor.full_name };
       });
 
-      await this.logAction(actor, ipAddress, activity.case_id, 'CREATE', 'SUCCESS');
+      await this.logAction(actor, ipAddress, activity.case_id, auditAction, 'SUCCESS');
       return activity;
     } catch (error) {
-      await this.logAction(actor, ipAddress, resolvedCaseId, 'CREATE', 'FAILED');
+      await this.logAction(actor, ipAddress, resolvedCaseId, auditAction, 'FAILED');
       throw error;
     }
   }
