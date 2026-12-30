@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Ip, Param, Post, Query } from '@nestjs
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
+import { CreateCaseActivityDto } from './dto/create-case-activity.dto';
 import { CreateCaseDto } from './dto/create-case.dto';
 import { SearchCasesQuery } from './dto/search-cases.query';
 import { CasesService } from './cases.service';
@@ -68,5 +69,26 @@ export class CasesController {
   })
   create(@Body() dto: CreateCaseDto, @CurrentUser() user: CurrentUserContext, @Ip() ip: string) {
     return this.casesService.create(dto, user, ip || null);
+  }
+
+  // POST /api/cases/:id/activities
+  @Post(':id/activities')
+  @RequirePermissions('ACTIVITY_CREATE')
+  @ApiOperation({
+    summary: 'Ghi nhận diễn biến xử lý hồ sơ',
+    description: 'Lưu diễn biến (người thực hiện, nội dung, thời điểm) và cập nhật trạng thái hồ sơ nếu có.',
+  })
+  @ApiParam({
+    name: 'id',
+    example: '44444444-4444-4444-4444-444444444401',
+    description: 'UUID hoặc mã hồ sơ (code)',
+  })
+  createActivity(
+    @Param('id') id: string,
+    @Body() dto: CreateCaseActivityDto,
+    @CurrentUser() user: CurrentUserContext,
+    @Ip() ip: string,
+  ) {
+    return this.casesService.createActivity(id, dto, user, ip || null);
   }
 }
