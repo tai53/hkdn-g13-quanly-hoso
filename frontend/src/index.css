@@ -317,6 +317,145 @@ body {
   font-weight: 500;
 }
 
+/* --- Danh sách hồ sơ chưa nhận cho CASE_OFFICER (G13-098, theo Figma 2160:1148) --- */
+.case-officer-workspace {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.case-officer-taskbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--color-bg-container);
+}
+
+.case-officer-taskbar-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.case-officer-taskbar-item:hover {
+  background: var(--color-bg-layout);
+}
+
+.case-officer-taskbar-item.is-active,
+.case-officer-taskbar-item.is-active:hover {
+  background: var(--color-primary);
+  color: var(--color-text-on-action);
+}
+
+.case-officer-workspace-content {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.unassigned-cases-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.unassigned-page-title.ant-typography {
+  margin: 0;
+  font-size: 28px;
+}
+
+.unassigned-cases-card.ant-card {
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--color-bg-container);
+  box-shadow: 0 2px 10px var(--color-card-shadow);
+}
+
+.unassigned-cases-card > .ant-card-body {
+  padding: 0 0 20px;
+}
+
+.unassigned-card-header {
+  padding: 14px 24px;
+  background: var(--color-section-header-bg);
+  color: var(--color-text-primary);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.unassigned-card-body {
+  padding: 20px 24px 0;
+}
+
+.unassigned-filters {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.unassigned-code-filter {
+  width: min(240px, 100%);
+}
+
+.unassigned-group-filter {
+  width: min(360px, 100%);
+}
+
+.unassigned-reset-button.ant-btn {
+  background: var(--color-reset-button-bg);
+  border-color: var(--color-border);
+  color: var(--color-text-primary);
+}
+
+.unassigned-cases-table .ant-table-container {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.unassigned-cases-table .ant-table-thead > tr > th {
+  background: var(--color-table-header-bg);
+}
+
+.unassigned-cases-table .ant-table-tbody > tr > td {
+  padding-top: 13px;
+  padding-bottom: 13px;
+}
+
+.unassigned-view-button.ant-btn {
+  color: var(--color-section-header-title);
+}
+
+.unassigned-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 14px 12px 0;
+  border-top: 1px solid var(--color-border-split);
+}
+
+.unassigned-pagination-summary {
+  color: var(--color-text-secondary);
+}
+
 .cases-pagination-bar {
   display: flex;
   align-items: center;
@@ -482,12 +621,32 @@ body {
 }
 
 @media (max-width: 960px) {
+  .case-officer-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .case-officer-taskbar {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .case-officer-taskbar-item {
+    width: auto;
+    flex: 0 0 auto;
+  }
+
   .cases-summary-grid {
     grid-template-columns: 1fr;
   }
 
   .cases-filter-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .unassigned-card-body {
+    padding-right: 16px;
+    padding-left: 16px;
   }
 }
 
@@ -502,6 +661,20 @@ body {
 
   .cases-filter-grid {
     grid-template-columns: 1fr;
+  }
+
+  .unassigned-filters {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .unassigned-code-filter,
+  .unassigned-group-filter {
+    width: 100%;
+  }
+
+  .unassigned-pagination-bar {
+    justify-content: center;
   }
 }
 

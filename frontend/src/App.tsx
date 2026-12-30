@@ -7,6 +7,7 @@ import { clearAccessToken, getAccessToken, getErrorMessage, setUnauthorizedHandl
 import AppFooter from './components/AppFooter';
 import AppHeader from './components/AppHeader';
 import CasesPage from './pages/CasesPage';
+import CaseOfficerCasesPage from './pages/CaseOfficerCasesPage';
 import LoginPage from './pages/LoginPage';
 import type { AuthUser, LoginResponse } from './types/auth';
 
@@ -102,6 +103,8 @@ export default function App() {
 
   const isIntakeOfficerHome =
     user.role_code === 'INTAKE_OFFICER' && user.permissions.includes('CASE_VIEW');
+  const isCaseOfficerHome =
+    user.role_code === 'CASE_OFFICER' && user.permissions.includes('CASE_VIEW');
 
   return (
     <Layout className="app-layout">
@@ -109,6 +112,8 @@ export default function App() {
       <Content className="app-content">
         {isIntakeOfficerHome ? (
           <CasesPage user={user} />
+        ) : isCaseOfficerHome ? (
+          <CaseOfficerCasesPage user={user} />
         ) : (
           <Card
             title="Thông tin tài khoản"
@@ -119,8 +124,8 @@ export default function App() {
             }
           >
             <Typography.Paragraph type="secondary">
-              Trang chủ danh sách hồ sơ hiện chỉ dành cho tài khoản Cán bộ tiếp nhận
-              (INTAKE_OFFICER). Vui lòng đăng nhập đúng tài khoản Cán bộ tiếp nhận để truy cập.
+              Trang danh sách hồ sơ hiện chỉ dành cho tài khoản Cán bộ tiếp nhận
+              (INTAKE_OFFICER) và Cán bộ xử lý (CASE_OFFICER).
             </Typography.Paragraph>
             <Descriptions column={1} bordered size="small">
               <Descriptions.Item label="Tên đăng nhập">{user.username}</Descriptions.Item>
