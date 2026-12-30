@@ -354,6 +354,18 @@ body {
   margin-bottom: 12px;
 }
 
+.case-detail-activity-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.case-detail-activity-heading .case-detail-section-title.ant-typography {
+  margin-bottom: 0;
+}
+
 .case-detail-summary {
   white-space: pre-wrap;
 }

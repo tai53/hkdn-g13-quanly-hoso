@@ -50,6 +50,11 @@ export interface CaseActivityItem {
   created_at: string;
 }
 
+export interface CreateCaseActivityInput {
+  content: string;
+  new_status?: CaseStatus;
+}
+
 export interface CaseDetail extends CaseRecord {
   assignee_name?: string | null;
   activities: CaseActivityItem[];
