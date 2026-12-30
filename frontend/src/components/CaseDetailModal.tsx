@@ -206,23 +206,25 @@ export default function CaseDetailModal({
           </Descriptions>
         </section>
 
-        <section className="case-detail-section" aria-label="Diễn biến xử lý">
-          <Typography.Title level={5} className="case-detail-section-title">
-            Diễn biến xử lý ({detail.activities.length})
-          </Typography.Title>
-          {detail.activities.length === 0 ? (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Hồ sơ chưa có diễn biến xử lý" />
-          ) : (
-            <Timeline
-              className="case-activity-timeline"
-              items={detail.activities.map((activity) => ({
-                key: activity.id,
-                color: activity.new_status ? TIMELINE_COLOR[activity.new_status] : 'gray',
-                children: <ActivityItem activity={activity} />,
-              }))}
-            />
-          )}
-        </section>
+        {detail.status !== 'RECEIVED' && (
+          <section className="case-detail-section" aria-label="Diễn biến xử lý">
+            <Typography.Title level={5} className="case-detail-section-title">
+              Diễn biến xử lý ({detail.activities.length})
+            </Typography.Title>
+            {detail.activities.length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Hồ sơ chưa có diễn biến xử lý" />
+            ) : (
+              <Timeline
+                className="case-activity-timeline"
+                items={detail.activities.map((activity) => ({
+                  key: activity.id,
+                  color: activity.new_status ? TIMELINE_COLOR[activity.new_status] : 'gray',
+                  children: <ActivityItem activity={activity} />,
+                }))}
+              />
+            )}
+          </section>
+        )}
       </div>
     );
   };

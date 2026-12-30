@@ -802,15 +802,7 @@ body {
 }
 
 .cbxl-filter-keyword {
-  width: 210px;
-}
-
-.cbxl-filter-status {
-  width: 185px;
-}
-
-.cbxl-filter-assignee {
-  width: 245px;
+  width: 240px;
 }
 
 .cbxl-todo-alert {
@@ -846,9 +838,7 @@ body {
     justify-content: stretch;
   }
 
-  .cbxl-filter-keyword,
-  .cbxl-filter-status,
-  .cbxl-filter-assignee {
+  .cbxl-filter-keyword {
     width: 100%;
   }
 }

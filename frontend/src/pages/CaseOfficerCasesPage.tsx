@@ -12,7 +12,6 @@ import {
   Empty,
   Input,
   Pagination,
-  Select,
   Table,
   Tag,
   Typography,
@@ -22,12 +21,11 @@ import dayjs from 'dayjs';
 import { getCases } from '../api/cases.api';
 import { getErrorMessage } from '../api/client';
 import CaseDetailModal from '../components/CaseDetailModal';
-import { STATUS_META, STATUS_OPTIONS } from '../constants/caseStatus';
+import { STATUS_META } from '../constants/caseStatus';
 import type { AuthUser } from '../types/auth';
-import type { CaseSearchParams, CaseStatus, CaseSummary } from '../types/cases';
+import type { CaseStatus, CaseSummary } from '../types/cases';
 
 type SidebarSection = 'cases' | 'subjects' | 'vehicles';
-type AssigneeGroup = 'UNASSIGNED' | 'ASSIGNED_TO_ME';
 
 interface SidebarItem {
   key: SidebarSection;
@@ -41,32 +39,23 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { key: 'vehicles', label: 'Phương tiện', icon: <CarOutlined /> },
 ];
 
-const ASSIGNEE_FILTER_OPTIONS: { value: AssigneeGroup; label: string }[] = [
-  { value: 'UNASSIGNED', label: 'Hồ sơ chưa có người phụ trách' },
-  { value: 'ASSIGNED_TO_ME', label: 'Hồ sơ đã được giao cho mình' },
-];
-
 const FALLBACK_PAGE_LIMIT = 100;
 const FALLBACK_MAX_PAGES = 5;
 
-function matchesCaseOfficerScope(
-  item: CaseSummary,
-  userId: string,
-  assigneeGroup?: AssigneeGroup,
-): boolean {
-  if (assigneeGroup === 'UNASSIGNED') {
-    return item.assignee_id === null;
+function isPendingUnassignedCase(item: CaseSummary, keyword: string): boolean {
+  if (item.assignee_id !== null || item.status !== 'RECEIVED') {
+    return false;
   }
-  if (assigneeGroup === 'ASSIGNED_TO_ME') {
-    return item.assignee_id === userId;
+  if (!keyword) {
+    return true;
   }
-  return item.assignee_id === null || item.assignee_id === userId;
+  return item.code.toLocaleLowerCase('vi').includes(keyword.toLocaleLowerCase('vi'));
 }
 
-function getEmptyMessage(hasFilters: boolean): string {
-  return hasFilters
-    ? 'Không có hồ sơ phù hợp với điều kiện tìm kiếm'
-    : 'Chưa có hồ sơ nào trong phạm vi xử lý';
+function getEmptyMessage(hasKeyword: boolean): string {
+  return hasKeyword
+    ? 'Không có hồ sơ phù hợp với mã hồ sơ đang tìm'
+    : 'Chưa có hồ sơ chờ xử lý chưa có người nhận';
 }
 
 interface CaseOfficerCasesPageProps {
@@ -84,11 +73,9 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Bộ lọc theo yêu cầu G13-097
+  // Tìm kiếm theo mã hồ sơ
   const [keywordInput, setKeywordInput] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
-  const [statusFilter, setStatusFilter] = useState<CaseStatus | undefined>(undefined);
-  const [assigneeGroup, setAssigneeGroup] = useState<AssigneeGroup | undefined>(undefined);
 
   // Modal xem chi tiết hồ sơ (dùng chung CaseDetailModal)
   const [detailOpen, setDetailOpen] = useState(false);
@@ -112,7 +99,7 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
     return () => window.clearTimeout(timer);
   }, [keywordInput]);
 
-  // Tải danh sách hồ sơ theo quyền CASE_OFFICER và bộ lọc đang chọn
+  // Chỉ tải các hồ sơ đang ở trạng thái chờ xử lý (RECEIVED) và chưa có người nhận
   useEffect(() => {
     if (activeSection !== 'cases') {
       return;
@@ -125,34 +112,23 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
       setError('');
 
       try {
-        const baseParams: CaseSearchParams = {
-          keyword: debouncedKeyword || undefined,
-          status: statusFilter,
-        };
-
-        if (assigneeGroup === 'UNASSIGNED') {
-          baseParams.unassigned = 'true';
-        } else if (assigneeGroup === 'ASSIGNED_TO_ME') {
-          baseParams.assignee_id = user.id;
-        }
-
         const firstRes = await getCases({
-          ...baseParams,
+          keyword: debouncedKeyword || undefined,
+          status: 'RECEIVED',
+          unassigned: 'true',
           page,
           limit,
         });
         if (cancelled) return;
 
         const allMatchScope = firstRes.items.every((item) =>
-          matchesCaseOfficerScope(item, user.id, assigneeGroup),
+          isPendingUnassignedCase(item, debouncedKeyword),
         );
 
-        // Nếu backend đã lọc đúng phạm vi quyền và unassigned, dùng trực tiếp phân trang server.
-        // Nếu backend chưa gộp nhánh lọc unassigned/CBXL scope, thu thập và lọc an toàn phía client
-        // để không hiển thị hồ sơ đã giao cho cán bộ khác.
+        // Nếu backend đã lọc đúng hồ sơ chưa có người nhận + tìm đúng theo mã hồ sơ, dùng phân trang server.
+        // Ngược lại, thu thập và lọc an toàn phía client để loại bỏ hồ sơ đã có người phụ trách.
         const needsClientScopeFallback =
-          !allMatchScope ||
-          (assigneeGroup !== 'ASSIGNED_TO_ME' && firstRes.total > firstRes.items.length);
+          !allMatchScope || firstRes.total > firstRes.items.length;
 
         if (!needsClientScopeFallback) {
           setItems(firstRes.items);
@@ -167,8 +143,7 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
         while (collected.length < expectedTotal && nextPage <= FALLBACK_MAX_PAGES) {
           const res = await getCases({
             keyword: debouncedKeyword || undefined,
-            status: statusFilter,
-            assignee_id: assigneeGroup === 'ASSIGNED_TO_ME' ? user.id : undefined,
+            status: 'RECEIVED',
             page: nextPage,
             limit: FALLBACK_PAGE_LIMIT,
           });
@@ -183,7 +158,7 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
         }
 
         const scoped = collected.filter((item) =>
-          matchesCaseOfficerScope(item, user.id, assigneeGroup),
+          isPendingUnassignedCase(item, debouncedKeyword),
         );
         const start = (page - 1) * limit;
         setItems(scoped.slice(start, start + limit));
@@ -205,13 +180,11 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
     return () => {
       cancelled = true;
     };
-  }, [activeSection, debouncedKeyword, statusFilter, assigneeGroup, page, limit, user.id, refreshTick]);
+  }, [activeSection, debouncedKeyword, page, limit, refreshTick]);
 
   const handleResetFilters = () => {
     setKeywordInput('');
     setDebouncedKeyword('');
-    setStatusFilter(undefined);
-    setAssigneeGroup(undefined);
     setPage(1);
   };
 
@@ -220,7 +193,7 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
     setDetailOpen(true);
   };
 
-  const hasFilters = Boolean(debouncedKeyword || statusFilter || assigneeGroup);
+  const hasKeyword = Boolean(debouncedKeyword);
 
   const columns: TableColumnsType<CaseSummary> = useMemo(
     () => [
@@ -374,6 +347,7 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
                 <div className="cbxl-filter-bar">
                   <Input
                     allowClear
+                    aria-label="Tìm theo mã hồ sơ"
                     className="cbxl-filter-keyword"
                     prefix={<SearchOutlined />}
                     placeholder="Nhập mã hồ sơ"
@@ -382,30 +356,6 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
                     onPressEnter={() => {
                       const trimmed = keywordInput.trim();
                       setDebouncedKeyword(trimmed);
-                      setPage(1);
-                    }}
-                  />
-
-                  <Select
-                    allowClear
-                    className="cbxl-filter-status"
-                    placeholder="Tất cả trạng thái"
-                    options={STATUS_OPTIONS}
-                    value={statusFilter}
-                    onChange={(value) => {
-                      setStatusFilter(value);
-                      setPage(1);
-                    }}
-                  />
-
-                  <Select
-                    allowClear
-                    className="cbxl-filter-assignee"
-                    placeholder="Bộ lọc người phụ trách"
-                    options={ASSIGNEE_FILTER_OPTIONS}
-                    value={assigneeGroup}
-                    onChange={(value) => {
-                      setAssigneeGroup(value);
                       setPage(1);
                     }}
                   />
@@ -441,7 +391,7 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
                     emptyText: (
                       <Empty
                         image={Empty.PRESENTED_IMAGE_SIMPLE}
-                        description={getEmptyMessage(hasFilters)}
+                        description={getEmptyMessage(hasKeyword)}
                       />
                     ),
                   }}
