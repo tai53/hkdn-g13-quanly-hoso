@@ -262,10 +262,12 @@ export class CasesService {
   /**
    * G13-094: Case Officer tự nhận hồ sơ RECEIVED chưa có người phụ trách.
    * Người nhận được xác định từ CurrentUser, không lấy từ request body.
+   * G13-096: lưu cập nhật, diễn biến và ASSIGN SUCCESS trong cùng transaction.
    */
   async claim(
     idOrCode: string,
     actor: CurrentUserContext,
+    ipAddress: string | null,
   ): Promise<CaseRecord> {
     if (actor.role_code !== 'CASE_OFFICER') {
       throw new ForbiddenException(
@@ -273,61 +275,82 @@ export class CasesService {
       );
     }
 
-    const rows = await this.db.queryNamed<CaseRecord>(
-      `UPDATE cases
-       SET assignee_id = :actor_id::uuid,
-           status = 'IN_PROGRESS',
-           updated_at = NOW()
-       WHERE (id::text = :key OR code = :key)
-         AND assignee_id IS NULL
-         AND status = 'RECEIVED'
-       RETURNING *`,
-      {
-        key: idOrCode,
-        actor_id: actor.id,
-      },
-    );
-
-    if (rows.length > 0) {
-      return rows[0];
-    }
-
-    const existing = await this.db.queryNamed<
-      Pick<CaseRecord, 'assignee_id' | 'status'>
-    >(
-      `SELECT assignee_id, status
-       FROM cases
-       WHERE id::text = :key OR code = :key`,
-      { key: idOrCode },
-    );
-
-    if (!existing.length) {
-      throw new NotFoundException(
-        'Không tìm thấy hồ sơ vụ việc',
+    // UPDATE có điều kiện phải là thao tác đầu tiên để giữ cơ chế chống tranh chấp G13-095.
+    return this.db.transaction(async (tx) => {
+      const rows = await tx.queryNamed<CaseRecord>(
+        `UPDATE cases
+         SET assignee_id = :actor_id::uuid,
+             status = 'IN_PROGRESS',
+             updated_at = NOW()
+         WHERE (id::text = :key OR code = :key)
+           AND assignee_id IS NULL
+           AND status = 'RECEIVED'
+         RETURNING *`,
+        {
+          key: idOrCode,
+          actor_id: actor.id,
+        },
       );
-    }
 
-    if (existing[0].assignee_id !== null) {
+      if (rows.length > 0) {
+        const claimed = rows[0];
+        await tx.queryNamed(
+          `INSERT INTO case_activities (case_id, actor_id, content, old_status, new_status)
+           VALUES (:case_id::uuid, :actor_id::uuid, :content, 'RECEIVED', 'IN_PROGRESS')`,
+          {
+            case_id: claimed.id,
+            actor_id: actor.id,
+            content: 'Tự nhận hồ sơ vụ việc',
+          },
+        );
+        await this.auditLogs.logInTransaction(tx, {
+          user_id: actor.id,
+          username: actor.username,
+          case_id: claimed.id,
+          action: 'ASSIGN',
+          result: 'SUCCESS',
+          ip_address: ipAddress,
+        });
+        return claimed;
+      }
+
+      const existing = await tx.queryNamed<
+        Pick<CaseRecord, 'assignee_id' | 'status'>
+      >(
+        `SELECT assignee_id, status
+         FROM cases
+         WHERE id::text = :key OR code = :key`,
+        { key: idOrCode },
+      );
+
+      if (!existing.length) {
+        throw new NotFoundException(
+          'Không tìm thấy hồ sơ vụ việc',
+        );
+      }
+
+      if (existing[0].assignee_id !== null) {
+        throw new ConflictException(
+          'Hồ sơ đã có người nhận',
+        );
+      }
+
+      if (existing[0].status === 'COMPLETED') {
+        throw new ConflictException(
+          'Hồ sơ đã hoàn tất',
+        );
+      }
+
+      if (existing[0].status !== 'RECEIVED') {
+        throw new ConflictException(
+          'Hồ sơ không ở trạng thái chờ tiếp nhận xử lý',
+        );
+      }
+
       throw new ConflictException(
-        'Hồ sơ đã có người nhận',
+        'Không thể tự nhận hồ sơ tại thời điểm hiện tại',
       );
-    }
-
-    if (existing[0].status === 'COMPLETED') {
-      throw new ConflictException(
-        'Hồ sơ đã hoàn tất',
-      );
-    }
-
-    if (existing[0].status !== 'RECEIVED') {
-      throw new ConflictException(
-        'Hồ sơ không ở trạng thái chờ tiếp nhận xử lý',
-      );
-    }
-
-    throw new ConflictException(
-      'Không thể tự nhận hồ sơ tại thời điểm hiện tại',
-    );
+    });
   }
 
   private async saveCaseWithReceivedActivity(dto: CreateCaseDto, actor: CurrentUserContext): Promise<CreatedCase> {

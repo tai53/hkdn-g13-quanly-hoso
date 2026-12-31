@@ -137,6 +137,7 @@ type AuditAction =
   | 'LOGOUT'
   | 'CREATE'
   | 'UPDATE'
+  | 'ASSIGN'
   | 'DEACTIVATE'
   | 'VIEW';
 
@@ -155,6 +156,7 @@ interface AuditLogInput {
 | Hàm | Tham số | Kết quả |
 |---|---|---|
 | `AuditLogsService.log(input)` | `input: AuditLogInput` | `Promise<void>` |
+| `AuditLogsService.logInTransaction(tx, input)` | `tx: DatabaseTransaction, input: AuditLogInput` | `Promise<void>` |
 
 `log` ghi vào `audit_logs`; `user_id`, `username`, `case_id` và `ip_address`
 theo nullability của schema. Với hoạt động không gắn hồ sơ, `case_id` là
@@ -170,10 +172,17 @@ mới/cập nhật dữ liệu; `DEACTIVATE` cho vô hiệu hóa tài khoản ho
 `VIEW` cho truy cập dữ liệu cần kiểm toán. `result` ghi `SUCCESS` hoặc
 `FAILED`, bao gồm cả lần đăng nhập thất bại.
 
+`ASSIGN` ghi nhận hành động tự nhận hồ sơ thành công (G13-096); không ghi
+thêm `CREATE` hoặc `UPDATE` cho cùng thao tác claim.
+
 `log` tự bắt lỗi khi ghi audit, ghi lỗi bằng logger phía server và không
 throw/reject lỗi audit ra caller. Lỗi audit không được làm hỏng luồng nghiệp
 vụ chính. Không ghi mật khẩu, `password_hash`, token hay nội dung nhạy cảm vào
 log.
+
+Riêng G13-096, `logInTransaction` ghi bằng connection của transaction hiện tại
+và truyền lỗi ra caller để rollback cả cập nhật hồ sơ, diễn biến và audit.
+Claim thất bại không tạo diễn biến tự nhận hoặc audit `ASSIGN`.
 
 API đọc nhật ký `GET /api/audit-logs` yêu cầu đăng nhập và quyền
 `AUDIT_LOG_VIEW`. Query hỗ trợ `account` (tìm username/họ tên), `user_id`,
