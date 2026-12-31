@@ -139,17 +139,44 @@ describe('GET /api/cases?unassigned=true (PostgreSQL + HTTP integration - G13-09
       assert.equal(noMatch.total, 0);
       assert.deepEqual(noMatch.items, []);
 
-      // 5. unassigned=false chỉ trả các hồ sơ đã có người phụ trách
+      // 5. Khi bỏ lọc unassigned: Case Officer chỉ thấy hồ sơ chưa nhận + hồ sơ giao cho mình, KHÔNG thấy hồ sơ giao cho người khác
+      const scopeRes = await fetch(
+        `${baseUrl}/cases?keyword=${encodeURIComponent(runTag)}&limit=10`,
+        { headers: { Authorization: `Bearer ${officerToken}` } },
+      );
+      assert.equal(scopeRes.status, 200);
+      const scopeBody = (await scopeRes.json()) as CasePageResponse;
+      assert.equal(scopeBody.total, 4);
+      const scopedIds = new Set(scopeBody.items.map((c) => c.id));
+      assert.ok(scopedIds.has(unassigned1.id));
+      assert.ok(scopedIds.has(unassigned2.id));
+      assert.ok(scopedIds.has(unassigned3.id));
+      assert.ok(scopedIds.has(assignedToSelf.id));
+      assert.equal(scopedIds.has(assignedToOther.id), false);
+
+      // 6. Khi truyền assignee_id của người khác -> bị giới hạn bởi role scope, trả rỗng (không rò rỉ dữ liệu)
+      const otherAssigneeRes = await fetch(
+        `${baseUrl}/cases?assignee_id=${otherUserId}&keyword=${encodeURIComponent(runTag)}`,
+        { headers: { Authorization: `Bearer ${officerToken}` } },
+      );
+      assert.equal(otherAssigneeRes.status, 200);
+      const otherAssigneeBody = (await otherAssigneeRes.json()) as CasePageResponse;
+      assert.equal(otherAssigneeBody.total, 0);
+      assert.deepEqual(otherAssigneeBody.items, []);
+
+      // 7. unassigned=false chỉ trả hồ sơ đã giao cho chính mình (không trả hồ sơ giao cho người khác)
       const assignedOnlyRes = await fetch(
         `${baseUrl}/cases?unassigned=false&keyword=${encodeURIComponent(runTag)}`,
         { headers: { Authorization: `Bearer ${officerToken}` } },
       );
       assert.equal(assignedOnlyRes.status, 200);
       const assignedOnly = (await assignedOnlyRes.json()) as CasePageResponse;
-      assert.equal(assignedOnly.total, 2);
-      assert.ok(assignedOnly.items.every((c) => c.assignee_id !== null));
+      assert.equal(assignedOnly.total, 1);
+      assert.equal(assignedOnly.items.length, 1);
+      assert.equal(assignedOnly.items[0].id, assignedToSelf.id);
+      assert.equal(assignedOnly.items[0].assignee_id, officerId);
 
-      // 6. Query không hợp lệ -> 400
+      // 8. Query không hợp lệ -> 400
       const invalidValRes = await fetch(`${baseUrl}/cases?unassigned=abc`, {
         headers: { Authorization: `Bearer ${officerToken}` },
       });

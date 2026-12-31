@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Ip, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Ip, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
@@ -20,8 +20,8 @@ export class CasesController {
     summary: 'Tra cứu hồ sơ vụ việc',
     description: 'Lọc theo mã/tiêu đề, trạng thái, cán bộ xử lý, trạng thái chưa phân công (unassigned=true), khoảng thời gian tiếp nhận; trả { items, total, page, limit }, mới nhất trước.',
   })
-  search(@Query() query: SearchCasesQuery) {
-    return this.casesService.search(query);
+  search(@Query() query: SearchCasesQuery, @CurrentUser() user: CurrentUserContext) {
+    return this.casesService.search(query, user);
   }
 
   // GET /api/cases/:id (nhận UUID hoặc mã hồ sơ HS-2026-0001)
@@ -38,6 +38,26 @@ export class CasesController {
   })
   findOne(@Param('id') id: string, @CurrentUser() user: CurrentUserContext, @Ip() ip: string) {
     return this.casesService.findOne(id, user, ip || null);
+  }
+
+  // G13-094: Case Officer tự nhận hồ sơ RECEIVED chưa có người phụ trách.
+  @Post(':id/claim')
+  @HttpCode(200)
+  @RequirePermissions('CASE_UPDATE')
+  @ApiOperation({
+    summary: 'Tự nhận hồ sơ vụ việc',
+    description: 'Chỉ cán bộ xử lý được nhận hồ sơ RECEIVED chưa có người phụ trách. Hồ sơ đã được nhận hoặc không ở trạng thái RECEIVED trả HTTP 409.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID hoặc mã hồ sơ (code)',
+  })
+  claim(
+    @Param('id') id: string,
+    @CurrentUser() user: CurrentUserContext,
+    @Ip() ip: string,
+  ) {
+    return this.casesService.claim(id, user, ip || null);
   }
 
   // POST /api/cases
