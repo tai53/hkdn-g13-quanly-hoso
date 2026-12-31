@@ -13,12 +13,12 @@ import { CasesService } from './cases.service';
 export class CasesController {
   constructor(private readonly casesService: CasesService) {}
 
-  // GET /api/cases?keyword=&status=&assignee_id=&from=&to=&page=1&limit=10
+  // GET /api/cases?keyword=&status=&assignee_id=&unassigned=&from=&to=&page=1&limit=10
   @Get()
   @RequirePermissions('CASE_VIEW')
   @ApiOperation({
     summary: 'Tra cứu hồ sơ vụ việc',
-    description: 'Lọc theo mã/tiêu đề, trạng thái, cán bộ xử lý, khoảng thời gian tiếp nhận; trả { items, total, page, limit }, mới nhất trước.',
+    description: 'Lọc theo mã/tiêu đề, trạng thái, cán bộ xử lý, trạng thái chưa phân công (unassigned=true), khoảng thời gian tiếp nhận; trả { items, total, page, limit }, mới nhất trước.',
   })
   search(@Query() query: SearchCasesQuery, @CurrentUser() user: CurrentUserContext) {
     return this.casesService.search(query, user);

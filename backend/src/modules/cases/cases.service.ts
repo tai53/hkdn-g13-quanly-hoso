@@ -67,6 +67,11 @@ export function buildCaseAccessScope(actor: CurrentUserContext): CaseAccessScope
 const SEARCH_CONDITIONS = `(:keyword::text IS NULL OR c.code ILIKE :keyword ESCAPE '\\' OR c.title ILIKE :keyword ESCAPE '\\')
   AND (:status::text IS NULL OR c.status = :status)
   AND (:assignee_id::uuid IS NULL OR c.assignee_id = :assignee_id::uuid)
+  AND (
+    :unassigned::boolean IS NULL
+    OR (:unassigned::boolean = TRUE AND c.assignee_id IS NULL)
+    OR (:unassigned::boolean = FALSE AND c.assignee_id IS NOT NULL)
+  )
   AND (:from_ts::timestamptz IS NULL OR c.created_at >= :from_ts::timestamptz)
   AND (:to_ts::timestamptz IS NULL OR c.created_at <= :to_ts::timestamptz)
   AND (:to_date::date IS NULL OR c.created_at < :to_date::date + 1)`;
@@ -124,6 +129,9 @@ export class CasesService {
     if (query.from && query.to && new Date(query.from) > new Date(query.to)) {
       throw new BadRequestException('from phải nhỏ hơn hoặc bằng to');
     }
+    if (query.unassigned === 'true' && query.assignee_id) {
+      throw new BadRequestException('Không thể lọc đồng thời unassigned=true và assignee_id');
+    }
     const keyword = query.keyword?.trim();
     // Chỉ truyền ngày (YYYY-MM-DD) cho "to" thì lấy trọn ngày đó.
     const toIsDateOnly = !!query.to && DATE_ONLY_REGEX.test(query.to);
@@ -132,6 +140,7 @@ export class CasesService {
       keyword: keyword ? `%${escapeLike(keyword)}%` : null,
       status: query.status ?? null,
       assignee_id: query.assignee_id ?? null,
+      unassigned: query.unassigned === undefined ? null : query.unassigned === 'true',
       from_ts: query.from ?? null,
       to_ts: query.to && !toIsDateOnly ? query.to : null,
       to_date: toIsDateOnly ? query.to : null,

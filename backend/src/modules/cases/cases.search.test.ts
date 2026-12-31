@@ -45,6 +45,7 @@ const NO_FILTER = {
   keyword: null,
   status: null,
   assignee_id: null,
+  unassigned: null,
   from_ts: null,
   to_ts: null,
   to_date: null,
@@ -123,9 +124,9 @@ describe('CasesService.search – GET /cases (G13-061)', () => {
     const { compiled, values } = listCall(calls);
     assert.match(compiled, /\$1::text IS NULL OR c\.code ILIKE \$1 ESCAPE '\\' OR c\.title ILIKE \$1 ESCAPE '\\'/);
     assert.match(compiled, /\$2::text IS NULL OR c\.status = \$2/);
-    assert.match(compiled, /LIMIT \$8 OFFSET \$9/);
+    assert.match(compiled, /LIMIT \$9 OFFSET \$10/);
     assert.doesNotMatch(compiled, /(^|[^:]):[a-z_]+/);
-    assert.deepEqual(values, [null, 'RECEIVED', null, null, null, null, ACTOR.id, 10, 0]);
+    assert.deepEqual(values, [null, 'RECEIVED', null, null, null, null, null, ACTOR.id, 10, 0]);
   });
 
   it('phân trang: page=3, limit=5 thì OFFSET 10', async () => {
@@ -184,6 +185,7 @@ describe('CasesService.search – GET /cases (G13-061)', () => {
         keyword: 'HS-2026',
         status: 'IN_PROGRESS',
         assignee_id: ACTOR.id,
+        unassigned: 'false',
         from: '2026-12-01T00:00:00+07:00',
         to: '2026-12-31T23:59:59+07:00',
       }),
@@ -194,6 +196,7 @@ describe('CasesService.search – GET /cases (G13-061)', () => {
       keyword: '%HS-2026%',
       status: 'IN_PROGRESS',
       assignee_id: ACTOR.id,
+      unassigned: false,
       from_ts: '2026-12-01T00:00:00+07:00',
       to_ts: '2026-12-31T23:59:59+07:00',
       to_date: null,
@@ -201,6 +204,42 @@ describe('CasesService.search – GET /cases (G13-061)', () => {
     };
     assert.deepEqual(countCall(calls).params, expected);
     assert.deepEqual(listCall(calls).params, { ...expected, limit: 10, offset: 0 });
+  });
+
+  it('kết hợp assignee_id và unassigned=false vẫn giữ đúng giá trị và scope CASE_OFFICER', async () => {
+    const { service, calls } = createFakes();
+    const otherUserId = '33333333-3333-3333-3333-333333333399';
+
+    await service.search(toQuery({ assignee_id: otherUserId, unassigned: 'false' }), ACTOR);
+
+    assert.equal(countCall(calls).params.assignee_id, otherUserId);
+    assert.equal(countCall(calls).params.unassigned, false);
+    assert.equal(countCall(calls).params.current_user_id, ACTOR.id);
+    assert.match(countCall(calls).sql, /c\.assignee_id = :current_user_id::uuid OR c\.assignee_id IS NULL/);
+  });
+
+  it('unassigned=true: truyền unassigned=true, sinh điều kiện c.assignee_id IS NULL kết hợp scope cho đếm và danh sách', async () => {
+    const { service, calls } = createFakes({ total: 0 });
+
+    const emptyRes = await service.search(toQuery({ unassigned: 'true' }), ACTOR);
+
+    assert.equal(emptyRes.total, 0);
+    assert.equal(countCall(calls).params.unassigned, true);
+    assert.equal(listCall(calls).params.unassigned, true);
+    assert.equal(countCall(calls).params.current_user_id, ACTOR.id);
+    assert.match(countCall(calls).sql, /c\.assignee_id IS NULL/);
+    assert.match(listCall(calls).sql, /c\.assignee_id IS NULL/);
+    assert.match(countCall(calls).sql, /c\.assignee_id = :current_user_id::uuid OR c\.assignee_id IS NULL/);
+  });
+
+  it('unassigned=true kết hợp assignee_id: 400, không truy vấn database', async () => {
+    const { service, calls } = createFakes();
+
+    await assert.rejects(
+      service.search(toQuery({ unassigned: 'true', assignee_id: ACTOR.id }), ACTOR),
+      BadRequestException,
+    );
+    assert.equal(calls.length, 0);
   });
 
   it('to chỉ có ngày: lấy trọn ngày đó (so với ngày kế tiếp)', async () => {
@@ -229,12 +268,16 @@ describe('SearchCasesQuery – kiểm tra dữ liệu đầu vào', () => {
     (await validate(toQuery(plain))).map((e) => e.property);
 
   it('query hợp lệ không có lỗi', async () => {
-    assert.deepEqual(await errorsOf({ page: '2', limit: '100', status: 'COMPLETED', from: '2026-12-01' }), []);
+    assert.deepEqual(
+      await errorsOf({ page: '2', limit: '100', status: 'COMPLETED', unassigned: 'true', from: '2026-12-01' }),
+      [],
+    );
   });
 
-  it('từ chối status lạ, assignee_id sai UUID, ngày sai định dạng', async () => {
+  it('từ chối status lạ, assignee_id sai UUID, unassigned sai giá trị, ngày sai định dạng', async () => {
     assert.deepEqual(await errorsOf({ status: 'CLOSED' }), ['status']);
     assert.deepEqual(await errorsOf({ assignee_id: 'abc' }), ['assignee_id']);
+    assert.deepEqual(await errorsOf({ unassigned: 'yes' }), ['unassigned']);
     assert.deepEqual(await errorsOf({ from: '31/12/2026' }), ['from']);
   });
 
