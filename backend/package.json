@@ -14,7 +14,7 @@
     "test:users:controller": "npm run build && node --test dist/modules/users/users.controller.test.js",
     "test:users:integration": "npm run build && node --test dist/modules/users/users.auth-integration.test.js",
     "verify:seed-login": "npm run build && node dist/modules/users/verify-seed-login.js",
-    "test:auth": "npm run build && node --test dist/modules/auth/jwt-auth.guard.test.js",
+    "test:auth": "npm run build && node --test dist/modules/auth/auth.service.test.js dist/modules/auth/jwt-auth.guard.test.js",
     "test:auth:global": "npm run build && node --test dist/modules/auth/global-auth.guard.test.js",
     "test:auth:revocation": "npm run build && node --test dist/modules/auth/token-revocation.integration.test.js",
     "test:cases": "npm run build && node --test dist/modules/cases/cases.create.test.js dist/modules/cases/cases.search.test.js dist/modules/cases/cases.activities.test.js dist/modules/cases/cases.access-scope.test.js",

@@ -69,6 +69,12 @@ test('IT-02 Đăng nhập sai mật khẩu: 401, không trả token', async () =
   assert.equal(typeof res.body.message, 'string');
 });
 
+test('IT-02a Đăng nhập bằng username chưa tồn tại vẫn ghi audit với username đã nhập', async () => {
+  ctx.unknownUsername = `missing-${RUN_ID}`;
+  const res = await login(ctx.unknownUsername);
+  assert.equal(res.status, 401);
+});
+
 test('IT-03 Đăng nhập tài khoản đã vô hiệu hóa (xuly_cu): 401', async () => {
   const res = await login('xuly_cu');
   assert.equal(res.status, 401);
@@ -393,6 +399,16 @@ test('IT-19 Nhật ký ghi nhận đăng nhập thất bại và thành công c�
     query: { user_id: ctx.intakeUser.id, action: 'LOGIN', result: 'SUCCESS', limit: 5 },
   });
   assert.ok(success.body.total >= 1);
+
+  const unknown = await api('GET', '/audit-logs', {
+    token: ctx.adminToken,
+    query: { account: ctx.unknownUsername, action: 'LOGIN', result: 'FAILED', limit: 5 },
+  });
+  assert.equal(unknown.status, 200);
+  assert.equal(unknown.body.items[0].user_id, null);
+  assert.equal(unknown.body.items[0].username, ctx.unknownUsername);
+  assert.equal(unknown.body.items[0].case_id, null);
+  assert.equal(typeof unknown.body.items[0].created_at, 'string');
 });
 
 test('IT-20 Nhật ký ghi VIEW FAILED khi xem hồ sơ không tồn tại', async () => {
@@ -422,6 +438,9 @@ test('IT-22 POST /auth/logout: 200 và ghi nhật ký LOGOUT', async () => {
     query: { user_id: ctx.intakeUser.id, action: 'LOGOUT', limit: 1 },
   });
   assert.equal(logs.body.items[0]?.action, 'LOGOUT');
+  assert.equal(logs.body.items[0]?.username, ctx.intakeUser.username);
+  assert.equal(logs.body.items[0]?.case_id, null);
+  assert.equal(logs.body.items[0]?.result, 'SUCCESS');
 });
 
 test('IT-23 Token đã đăng xuất bị thu hồi: gọi API nào cũng trả 401 (G13-078)', async () => {

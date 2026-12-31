@@ -146,8 +146,8 @@ describe('CasesService.createActivity – POST /cases/:id/activities (G13-090)',
     ]);
   });
 
-  it('cập nhật trạng thái khi có new_status khác trạng thái hiện tại trong cùng transaction', async () => {
-    const { service, txQueries, txOutcome } = createFakes({ caseStatus: 'RECEIVED' });
+  it('ghi audit UPDATE kèm actor và case_id khi diễn biến đổi trạng thái hồ sơ', async () => {
+    const { service, txQueries, txOutcome, auditCalls } = createFakes({ caseStatus: 'RECEIVED' });
 
     const activity = await service.createActivity(
       CASE_ID,
@@ -162,6 +162,14 @@ describe('CasesService.createActivity – POST /cases/:id/activities (G13-090)',
     assert.deepEqual(updateCall.params, { case_id: CASE_ID, new_status: 'IN_PROGRESS' });
     assert.equal(activity.old_status, 'RECEIVED');
     assert.equal(activity.new_status, 'IN_PROGRESS');
+    assert.deepEqual(auditCalls, [{
+      user_id: OFFICER_ACTOR.id,
+      username: OFFICER_ACTOR.username,
+      case_id: CASE_ID,
+      action: 'UPDATE',
+      result: 'SUCCESS',
+      ip_address: IP,
+    }]);
   });
 
   it('cho phép chỉ gửi new_status khi đổi trạng thái (content = null)', async () => {
@@ -266,7 +274,14 @@ describe('CasesService.createActivity – POST /cases/:id/activities (G13-090)',
     );
 
     assert.deepEqual(txOutcome, ['ROLLBACK']);
-    assert.deepEqual(auditCalls.map((a) => a.result), ['FAILED']);
+    assert.deepEqual(auditCalls, [{
+      user_id: OFFICER_ACTOR.id,
+      username: OFFICER_ACTOR.username,
+      case_id: CASE_ID,
+      action: 'UPDATE',
+      result: 'FAILED',
+      ip_address: IP,
+    }]);
   });
 });
 
