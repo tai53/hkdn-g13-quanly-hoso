@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRightOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Descriptions, Empty, Modal, Spin, Tag, Timeline, Typography } from 'antd';
+import { ArrowRightOutlined, CheckOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Alert, App as AntApp, Button, Descriptions, Empty, Modal, Spin, Tag, Timeline, Typography } from 'antd';
 import dayjs from 'dayjs';
-import { getCaseById } from '../api/cases.api';
+import { claimCase, getCaseById } from '../api/cases.api';
 import { getErrorMessage } from '../api/client';
 import { STATUS_META } from '../constants/caseStatus';
 import type { CaseActivityItem, CaseDetail, CaseStatus } from '../types/cases';
@@ -61,16 +61,29 @@ interface CaseDetailModalProps {
   caseId: string | null;
   open: boolean;
   onClose: () => void;
+  /** Cho phép hiển thị nút "Nhận hồ sơ" khi hồ sơ chưa có người phụ trách (CBXL). */
+  canClaim?: boolean;
+  /** Callback gọi sau khi nhận hồ sơ thành công để đồng bộ danh sách bên ngoài. */
+  onClaimSuccess?: () => void;
 }
 
 /**
  * Xem chi tiết hồ sơ (G13-073): gọi GET /cases/:id, hiển thị thông tin cơ bản
  * và lịch sử diễn biến xử lý (mới nhất trước, đúng thứ tự Backend trả về).
  */
-export default function CaseDetailModal({ caseId, open, onClose }: CaseDetailModalProps) {
+export default function CaseDetailModal({
+  caseId,
+  open,
+  onClose,
+  canClaim = false,
+  onClaimSuccess,
+}: CaseDetailModalProps) {
+  const { message } = AntApp.useApp();
   const [detail, setDetail] = useState<CaseDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [claiming, setClaiming] = useState(false);
+  const [claimError, setClaimError] = useState('');
   // Chỉ nhận kết quả của lần tải mới nhất: chọn nhanh hồ sơ khác thì bỏ qua phản hồi cũ.
   const latestRequest = useRef(0);
 
@@ -78,6 +91,7 @@ export default function CaseDetailModal({ caseId, open, onClose }: CaseDetailMod
     const requestId = ++latestRequest.current;
     setLoading(true);
     setError('');
+    setClaimError('');
     setDetail(null);
     try {
       const data = await getCaseById(id);
@@ -100,8 +114,26 @@ export default function CaseDetailModal({ caseId, open, onClose }: CaseDetailMod
     // Xóa dữ liệu cũ để lần mở sau không chớp nội dung của hồ sơ vừa đóng.
     setDetail(null);
     setError('');
+    setClaimError('');
+    setClaiming(false);
     setLoading(false);
     onClose();
+  };
+
+  const handleClaim = async () => {
+    if (!detail || claiming) return;
+    setClaiming(true);
+    setClaimError('');
+    try {
+      await claimCase(detail.id);
+      message.success(`Đã nhận phụ trách hồ sơ ${detail.code}`);
+      await loadDetail(detail.id);
+      onClaimSuccess?.();
+    } catch (e: unknown) {
+      setClaimError(getErrorMessage(e));
+    } finally {
+      setClaiming(false);
+    }
   };
 
   const renderBody = () => {
@@ -136,6 +168,15 @@ export default function CaseDetailModal({ caseId, open, onClose }: CaseDetailMod
 
     return (
       <div className="cases-detail-content">
+        {claimError && (
+          <Alert
+            type="error"
+            showIcon
+            className="cases-error-alert"
+            message="Không thể nhận hồ sơ"
+            description={claimError}
+          />
+        )}
         <section className="case-detail-section" aria-label="Thông tin cơ bản">
           <Typography.Title level={5} className="case-detail-section-title">
             Thông tin cơ bản
@@ -165,26 +206,32 @@ export default function CaseDetailModal({ caseId, open, onClose }: CaseDetailMod
           </Descriptions>
         </section>
 
-        <section className="case-detail-section" aria-label="Diễn biến xử lý">
-          <Typography.Title level={5} className="case-detail-section-title">
-            Diễn biến xử lý ({detail.activities.length})
-          </Typography.Title>
-          {detail.activities.length === 0 ? (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Hồ sơ chưa có diễn biến xử lý" />
-          ) : (
-            <Timeline
-              className="case-activity-timeline"
-              items={detail.activities.map((activity) => ({
-                key: activity.id,
-                color: activity.new_status ? TIMELINE_COLOR[activity.new_status] : 'gray',
-                children: <ActivityItem activity={activity} />,
-              }))}
-            />
-          )}
-        </section>
+        {detail.status !== 'RECEIVED' && (
+          <section className="case-detail-section" aria-label="Diễn biến xử lý">
+            <Typography.Title level={5} className="case-detail-section-title">
+              Diễn biến xử lý ({detail.activities.length})
+            </Typography.Title>
+            {detail.activities.length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Hồ sơ chưa có diễn biến xử lý" />
+            ) : (
+              <Timeline
+                className="case-activity-timeline"
+                items={detail.activities.map((activity) => ({
+                  key: activity.id,
+                  color: activity.new_status ? TIMELINE_COLOR[activity.new_status] : 'gray',
+                  children: <ActivityItem activity={activity} />,
+                }))}
+              />
+            )}
+          </section>
+        )}
       </div>
     );
   };
+
+  const showClaimButton = Boolean(
+    canClaim && detail && detail.assignee_id === null && detail.status !== 'COMPLETED',
+  );
 
   return (
     <Modal
@@ -192,9 +239,25 @@ export default function CaseDetailModal({ caseId, open, onClose }: CaseDetailMod
       open={open}
       onCancel={handleClose}
       footer={
-        <Button type="primary" onClick={handleClose}>
-          Đóng
-        </Button>
+        <>
+          {showClaimButton && (
+            <Button
+              type="primary"
+              icon={<CheckOutlined />}
+              loading={claiming}
+              onClick={() => void handleClaim()}
+            >
+              Nhận hồ sơ
+            </Button>
+          )}
+          <Button
+            type={showClaimButton ? 'default' : 'primary'}
+            disabled={claiming}
+            onClick={handleClose}
+          >
+            Đóng
+          </Button>
+        </>
       }
       width={760}
       destroyOnHidden
