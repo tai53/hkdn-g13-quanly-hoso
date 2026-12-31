@@ -33,6 +33,7 @@ export interface CaseSearchParams {
   keyword?: string;
   status?: CaseStatus;
   assignee_id?: string;
+  unassigned?: 'true' | 'false';
   from?: string;
   to?: string;
   page?: number;
@@ -50,17 +51,57 @@ export interface CaseActivityItem {
   created_at: string;
 }
 
-export interface CreateCaseActivityInput {
-  content: string;
-  new_status?: CaseStatus;
+export interface CaseAttachmentItem {
+  id: string;
+  case_id: string;
+  file_name: string;
+  file_type: 'DOCUMENT' | 'IMAGE' | 'VIDEO';
+  mime_type: string;
+  size: number | string;
+  storage_key: string;
+  description: string | null;
+  uploaded_by: string;
+  uploaded_by_name?: string | null;
+  created_at: string;
+}
+
+export interface CaseSubjectItem {
+  id: string;
+  full_name: string;
+  identification_info: string | null;
+  extra_info: string | null;
+  is_active: boolean;
+  role_in_case?: string | null;
+  note?: string | null;
+  linked_at?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CaseVehicleItem {
+  id: string;
+  plate_number: string | null;
+  vehicle_type: string | null;
+  identification_features: string | null;
+  extra_info: string | null;
+  is_active: boolean;
+  note?: string | null;
+  linked_at?: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface CaseDetail extends CaseRecord {
   assignee_name?: string | null;
   activities: CaseActivityItem[];
-  attachments: Array<Record<string, unknown>>;
-  subjects: Array<Record<string, unknown>>;
-  vehicles: Array<Record<string, unknown>>;
+  attachments: CaseAttachmentItem[];
+  subjects: CaseSubjectItem[];
+  vehicles: CaseVehicleItem[];
+}
+
+export interface CreateCaseActivityInput {
+  content?: string;
+  new_status?: CaseStatus;
 }
 
 export interface CreatedCase extends CaseRecord {

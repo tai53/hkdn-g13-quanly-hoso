@@ -47,6 +47,7 @@ function createFakes(opts: FakeOptions = {}) {
         return [{
           id: CASE_ID, code: 'HS-2026-0003', title: params.title, occurred_at: params.occurred_at,
           location: params.location, summary: params.summary, status: 'RECEIVED', assignee_id: params.assignee_id,
+          created_by: params.created_by,
           created_at: new Date('2026-12-09T08:00:00Z'), updated_at: new Date('2026-12-09T08:00:00Z'),
         }];
       }
@@ -102,14 +103,17 @@ describe('CasesService.create (G13-060)', () => {
     assert.deepEqual(txOutcome, ['COMMIT']);
     assert.equal(txQueries.length, 2);
     assert.match(txQueries[0].sql, /INSERT INTO cases/);
+    assert.match(txQueries[0].sql, /created_by/);
     assert.match(txQueries[1].sql, /INSERT INTO case_activities/);
     assert.equal(txQueries.every((q) => !q.sql.includes('$')), true, 'SQL dùng tham số đặt tên :ten');
     assert.deepEqual(txQueries[1].params, {
       case_id: CASE_ID, actor_id: ACTOR.id, content: RECEIVED_ACTIVITY_CONTENT, new_status: 'RECEIVED',
     });
+    assert.equal(txQueries[0].params.created_by, ACTOR.id);
 
     assert.equal(created.code, 'HS-2026-0003');
     assert.equal(created.status, 'RECEIVED');
+    assert.equal(created.created_by, ACTOR.id);
     assert.equal(created.title, 'Mất trộm xe mô tô tại bãi giữ xe Khu B', 'title được trim');
     assert.equal(created.activities.length, 1);
     assert.equal(created.activities[0].actor_id, ACTOR.id);
@@ -137,6 +141,18 @@ describe('CasesService.create (G13-060)', () => {
     assert.match(txQueries[0].sql, /FROM users/);
     assert.deepEqual(txQueries[0].params, { assignee_id: ASSIGNEE_ID });
     assert.equal(txQueries[1].params.assignee_id, ASSIGNEE_ID);
+  });
+
+  it('client không thể ghi đè created_by: service luôn dùng actor từ JWT', async () => {
+    const { service, txQueries } = createFakes();
+    const forged = Object.assign(dto(), {
+      created_by: '33333333-3333-3333-3333-333333333399',
+    });
+
+    await service.create(forged, ACTOR, IP);
+
+    assert.equal(txQueries[0].params.created_by, ACTOR.id);
+    assert.notEqual(txQueries[0].params.created_by, forged.created_by);
   });
 
   it('assignee_id không tồn tại: 400, rollback, không lưu hồ sơ, ghi nhật ký FAILED', async () => {

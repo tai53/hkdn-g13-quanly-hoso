@@ -439,7 +439,7 @@ docker compose down
 Dữ liệu database vẫn nằm trong volume `pgdata`. Lần sau `docker compose up -d` là có lại.
 
 ### 9.3. Xử lý database cũ và tạo lại database từ đầu (xóa toàn bộ dữ liệu)
-Các file trong `database/init/` (`01_schema.sql`, `02_seed.sql`, `03_cases_indexes.sql`, `04_revoked_tokens.sql`) **chỉ tự chạy đúng một lần** khi volume `pgdata` còn trống.
+Các file trong `database/init/` (`01_schema.sql`, `02_seed.sql`, `03_cases_indexes.sql`, `04_revoked_tokens.sql`, `05_cases_created_by.sql`, `06_backfill_cases_created_by.sql`) **chỉ tự chạy đúng một lần** khi volume `pgdata` còn trống.
 
 - **Chỉ pull code FE/BE, không đổi schema:** chạy `docker compose up -d` (không thêm `-v`) để giữ nguyên dữ liệu.
 - **Đổi nhầm `DB_USER` / `DB_PASSWORD` / `DB_NAME` trong `.env`:** đổi lại đúng giá trị cũ rồi chạy `docker compose up -d` (tránh mất dữ liệu).
@@ -447,6 +447,11 @@ Các file trong `database/init/` (`01_schema.sql`, `02_seed.sql`, `03_cases_inde
 - **Thiếu bảng `revoked_tokens` (DB tạo trước G13-078):** đăng nhập được nhưng mọi API khác trả 500, log backend báo `relation "revoked_tokens" does not exist`. Chạy bổ sung một lần, không ảnh hưởng dữ liệu đang có:
   ```bash
   docker compose exec db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -f /docker-entrypoint-initdb.d/04_revoked_tokens.sql'
+  ```
+- **DB hiện có cần thêm `created_by`:** sao lưu trước, chạy `05_cases_created_by.sql` rồi `06_backfill_cases_created_by.sql` rõ ràng trên DB đã chọn. Script backfill chỉ điền hồ sơ có đúng một diễn biến khởi tạo `RECEIVED` do `INTAKE_OFFICER` ghi với thời điểm bằng thời điểm tạo hồ sơ; các hồ sơ không đủ bằng chứng vẫn `NULL` và không hiển thị cho `INTAKE_OFFICER` theo scope hiện tại.
+  ```bash
+  docker compose exec db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/05_cases_created_by.sql'
+  docker compose exec db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/06_backfill_cases_created_by.sql'
   ```
 - **Database kiểm thử có thể xóa và cần tạo lại sạch từ đầu:**
 

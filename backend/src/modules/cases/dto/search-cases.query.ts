@@ -23,6 +23,15 @@ export class SearchCasesQuery extends PageQuery {
   @IsOptional()
   assignee_id?: string;
 
+  @ApiPropertyOptional({
+    enum: ['true', 'false'],
+    description: 'Lọc hồ sơ chưa có người phụ trách (true: chỉ lấy hồ sơ assignee_id IS NULL; false: đã phân công)',
+    example: 'true',
+  })
+  @IsIn(['true', 'false'], { message: 'unassigned phải là true hoặc false' })
+  @IsOptional()
+  unassigned?: 'true' | 'false';
+
   @ApiPropertyOptional({ description: 'Tiếp nhận từ thời điểm (ISO 8601, so với created_at)', example: '2026-12-01' })
   @IsDateString({}, { message: 'from phải đúng định dạng ISO 8601' })
   @IsOptional()

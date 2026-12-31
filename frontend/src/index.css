@@ -719,3 +719,464 @@ body {
     font-size: 34px;
   }
 }
+
+/* --- Workspace Cán bộ xử lý (G13-097) --- */
+.app-workspace-shell {
+  width: 100%;
+  display: flex;
+  flex: 1;
+  padding: 0;
+}
+
+.cbxl-workspace {
+  display: flex;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+}
+
+.cbxl-sidebar {
+  width: 224px;
+  flex-shrink: 0;
+  background: var(--color-bg-container);
+  border-right: 1px solid var(--color-border-split);
+  padding: 14px 10px;
+}
+
+.cbxl-sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cbxl-sidebar-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.cbxl-sidebar-item:hover {
+  background: var(--color-sidebar-hover-bg);
+}
+
+.cbxl-sidebar-item.is-active {
+  background: var(--color-sidebar-active-bg);
+  color: var(--color-text-on-action);
+  font-weight: 600;
+}
+
+.cbxl-sidebar-icon {
+  display: inline-flex;
+  align-items: center;
+  font-size: 16px;
+}
+
+.cbxl-sidebar-item:not(.is-active) .cbxl-sidebar-icon {
+  color: var(--color-text-tertiary);
+}
+
+.cbxl-main {
+  flex: 1;
+  min-width: 0;
+  padding: 22px 28px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cbxl-page-title.ant-typography {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.cbxl-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.cbxl-filter-keyword {
+  width: 220px;
+}
+
+.cbxl-filter-assignee {
+  width: 250px;
+}
+
+.cbxl-todo-alert {
+  margin-bottom: 16px;
+}
+
+@media (max-width: 900px) {
+  .cbxl-workspace {
+    flex-direction: column;
+  }
+
+  .cbxl-sidebar {
+    width: 100%;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border-split);
+    padding: 10px 16px;
+  }
+
+  .cbxl-sidebar-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .cbxl-sidebar-item {
+    width: auto;
+  }
+
+  .cbxl-main {
+    padding: 18px 16px 24px;
+  }
+
+  .cbxl-filter-bar {
+    justify-content: stretch;
+  }
+
+  .cbxl-filter-keyword,
+  .cbxl-filter-assignee {
+    width: 100%;
+  }
+}
+
+/* --- Chi tiết hồ sơ 4 tab cho Cán bộ xử lý (Figma G13-097) --- */
+.cbxl-detail-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cbxl-breadcrumb {
+  font-size: 13px;
+}
+
+.cbxl-breadcrumb-link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.cbxl-breadcrumb-link:hover {
+  color: var(--color-navy-primary);
+  text-decoration: underline;
+}
+
+.cbxl-detail-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.cbxl-detail-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cbxl-detail-subtitle {
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+
+.cbxl-detail-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.cbxl-back-btn.ant-btn {
+  background: var(--color-reset-button-bg);
+  border-color: var(--color-border);
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+
+.cbxl-detail-tabs .ant-tabs-nav {
+  margin-bottom: 16px;
+}
+
+.cbxl-detail-tabs .ant-tabs-tab {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.cbxl-detail-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: var(--color-navy-primary);
+  font-weight: 600;
+}
+
+.cbxl-detail-tabs .ant-tabs-ink-bar {
+  background: var(--color-navy-primary);
+}
+
+.cbxl-info-grid {
+  display: grid;
+  gap: 20px 28px;
+  margin-bottom: 20px;
+}
+
+.cbxl-info-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cbxl-info-span-2 {
+  grid-column: span 2;
+}
+
+.cbxl-info-footer-grid {
+  margin-top: 22px;
+  margin-bottom: 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--color-border-split);
+}
+
+.cbxl-info-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cbxl-info-block {
+  margin-bottom: 20px;
+}
+
+.cbxl-info-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-text-tertiary);
+  text-transform: uppercase;
+}
+
+.cbxl-info-value {
+  font-size: 15px;
+  color: var(--color-text-primary);
+  word-break: break-word;
+}
+
+.cbxl-summary-box {
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-summary-box-bg);
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.cbxl-tab-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.cbxl-section-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.cbxl-section-toolbar-title {
+  font-size: 15px;
+  color: var(--color-text-primary);
+}
+
+.cbxl-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.cbxl-btn-view.ant-btn {
+  border-color: var(--color-border);
+  background: var(--color-bg-container);
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+
+.cbxl-btn-edit.ant-btn {
+  border-color: var(--color-section-header-bg);
+  background: var(--color-soft-blue-btn-bg);
+  color: var(--color-section-header-title);
+  font-weight: 500;
+}
+
+.cbxl-btn-unlink.ant-btn {
+  border-color: var(--color-danger-soft-bg);
+  background: var(--color-danger-soft-bg);
+  color: var(--color-danger-text);
+  font-weight: 500;
+}
+
+.cbxl-att-name-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cbxl-att-icon {
+  font-size: 18px;
+  color: var(--color-text-secondary);
+}
+
+.cbxl-att-icon-pdf {
+  color: var(--color-danger-text);
+}
+
+.cbxl-att-icon-image {
+  color: var(--color-primary);
+}
+
+.cbxl-att-icon-video {
+  color: var(--color-navy-primary);
+}
+
+.cbxl-icon-action.ant-btn {
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+.cbxl-icon-action-download.ant-btn {
+  color: var(--color-navy-primary);
+}
+
+.cbxl-icon-action-delete.ant-btn {
+  color: var(--color-danger-text);
+}
+
+.cbxl-activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cbxl-activity-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg-container);
+}
+
+.cbxl-activity-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cbxl-activity-icon-box {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--color-activity-icon-bg);
+  color: var(--color-text-tertiary);
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  flex-shrink: 0;
+}
+
+.cbxl-activity-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cbxl-activity-title-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.cbxl-activity-title {
+  font-size: 15px;
+  color: var(--color-text-primary);
+}
+
+.cbxl-activity-source {
+  font-size: 12px;
+}
+
+.cbxl-activity-desc {
+  font-size: 14px;
+  color: var(--color-text-primary);
+  white-space: pre-wrap;
+}
+
+.cbxl-activity-transition {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.cbxl-activity-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  text-align: left;
+  flex-shrink: 0;
+  min-width: 215px;
+}
+
+@media (max-width: 768px) {
+  .cbxl-info-grid-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .cbxl-info-span-2 {
+    grid-column: auto;
+  }
+
+  .cbxl-activity-card {
+    flex-direction: column;
+  }
+
+  .cbxl-activity-meta {
+    min-width: 0;
+  }
+}

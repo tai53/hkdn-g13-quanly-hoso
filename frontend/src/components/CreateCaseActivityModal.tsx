@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { App as AntApp, Form, Input, Modal, Typography } from 'antd';
 import { createCaseActivity } from '../api/cases.api';
 import { getErrorMessage } from '../api/client';
-import type { CreateCaseActivityInput } from '../types/cases';
+
+interface CreateActivityFormValues {
+  content: string;
+}
 
 interface CreateCaseActivityModalProps {
   open: boolean;
@@ -19,7 +22,7 @@ export default function CreateCaseActivityModal({
   onCancel,
   onCreated,
 }: CreateCaseActivityModalProps) {
-  const [form] = Form.useForm<CreateCaseActivityInput>();
+  const [form] = Form.useForm<CreateActivityFormValues>();
   const [saving, setSaving] = useState(false);
   const { message } = AntApp.useApp();
 
@@ -27,7 +30,7 @@ export default function CreateCaseActivityModal({
     if (!open) form.resetFields();
   }, [form, open]);
 
-  const handleSubmit = async (values: CreateCaseActivityInput) => {
+  const handleSubmit = async (values: CreateActivityFormValues) => {
     setSaving(true);
     try {
       const activity = await createCaseActivity(caseId, { content: values.content.trim() });

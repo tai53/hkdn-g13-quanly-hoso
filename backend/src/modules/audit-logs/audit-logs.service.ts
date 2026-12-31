@@ -1,7 +1,7 @@
 
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PageResponse } from '../../common/types/page-response.interface';
-import { DatabaseService } from '../../database/database.service';
+import { DatabaseService, DatabaseTransaction } from '../../database/database.service';
 import { AuditLogsQueryDto } from './audit-logs-query.dto';
 import { AUDIT_ACTIONS, AUDIT_RESULTS, AuditAction, AuditLogInput, AuditResult } from './audit-logs.types';
 
@@ -116,28 +116,7 @@ export class AuditLogsService {
         return;
       }
 
-      const username = this.truncate(input.username, 50);
-      const ipAddress = this.truncate(input.ip_address, 45);
-
-      await this.db.query(
-        `INSERT INTO audit_logs (
-          user_id,
-          username,
-          case_id,
-          action,
-          result,
-          ip_address
-        )
-        VALUES ($1, $2, $3, $4, $5, $6)`,
-        [
-          input.user_id,
-          username,
-          input.case_id,
-          input.action,
-          input.result,
-          ipAddress,
-        ],
-      );
+      await this.insertLog(this.db, input);
     } catch (error: unknown) {
       const sqlState =
         typeof error === 'object' &&
@@ -154,5 +133,38 @@ export class AuditLogsService {
           : 'Không thể ghi audit log.',
       );
     }
+  }
+
+  /** G13-096: ghi audit trên connection hiện tại; lỗi phải làm rollback transaction. */
+  async logInTransaction(tx: DatabaseTransaction, input: AuditLogInput): Promise<void> {
+    if (!AUDIT_ACTIONS.includes(input.action) || !AUDIT_RESULTS.includes(input.result)) {
+      throw new TypeError('Invalid transactional audit action or result');
+    }
+    await this.insertLog(tx, input);
+  }
+
+  private async insertLog(writer: Pick<DatabaseService, 'query'>, input: AuditLogInput): Promise<void> {
+    const username = this.truncate(input.username, 50);
+    const ipAddress = this.truncate(input.ip_address, 45);
+
+    await writer.query(
+      `INSERT INTO audit_logs (
+        user_id,
+        username,
+        case_id,
+        action,
+        result,
+        ip_address
+      )
+      VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        input.user_id,
+        username,
+        input.case_id,
+        input.action,
+        input.result,
+        ipAddress,
+      ],
+    );
   }
 }
