@@ -12,6 +12,7 @@ import {
   Empty,
   Input,
   Pagination,
+  Select,
   Table,
   Tag,
   Typography,
@@ -21,11 +22,13 @@ import dayjs from 'dayjs';
 import { getCases } from '../api/cases.api';
 import { getErrorMessage } from '../api/client';
 import CaseDetailModal from '../components/CaseDetailModal';
+import CaseOfficerDetailView from '../components/CaseOfficerDetailView';
 import { STATUS_META } from '../constants/caseStatus';
 import type { AuthUser } from '../types/auth';
-import type { CaseStatus, CaseSummary } from '../types/cases';
+import type { CaseSearchParams, CaseStatus, CaseSummary } from '../types/cases';
 
 type SidebarSection = 'cases' | 'subjects' | 'vehicles';
+type AssigneeGroup = 'UNASSIGNED' | 'ASSIGNED_TO_ME';
 
 interface SidebarItem {
   key: SidebarSection;
@@ -39,23 +42,36 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { key: 'vehicles', label: 'Phương tiện', icon: <CarOutlined /> },
 ];
 
+const ASSIGNEE_FILTER_OPTIONS: { value: AssigneeGroup; label: string }[] = [
+  { value: 'UNASSIGNED', label: 'Hồ sơ chưa có người phụ trách' },
+  { value: 'ASSIGNED_TO_ME', label: 'Hồ sơ đã được giao cho mình' },
+];
+
 const FALLBACK_PAGE_LIMIT = 100;
 const FALLBACK_MAX_PAGES = 5;
 
-function isPendingUnassignedCase(item: CaseSummary, keyword: string): boolean {
-  if (item.assignee_id !== null || item.status !== 'RECEIVED') {
+function matchesCaseOfficerScope(
+  item: CaseSummary,
+  userId: string,
+  assigneeGroup?: AssigneeGroup,
+  keyword = '',
+): boolean {
+  if (keyword && !item.code.toLocaleLowerCase('vi').includes(keyword.toLocaleLowerCase('vi'))) {
     return false;
   }
-  if (!keyword) {
-    return true;
+  if (assigneeGroup === 'UNASSIGNED') {
+    return item.assignee_id === null && item.status === 'RECEIVED';
   }
-  return item.code.toLocaleLowerCase('vi').includes(keyword.toLocaleLowerCase('vi'));
+  if (assigneeGroup === 'ASSIGNED_TO_ME') {
+    return item.assignee_id === userId;
+  }
+  return (item.assignee_id === null && item.status === 'RECEIVED') || item.assignee_id === userId;
 }
 
-function getEmptyMessage(hasKeyword: boolean): string {
-  return hasKeyword
-    ? 'Không có hồ sơ phù hợp với mã hồ sơ đang tìm'
-    : 'Chưa có hồ sơ chờ xử lý chưa có người nhận';
+function getEmptyMessage(hasFilters: boolean): string {
+  return hasFilters
+    ? 'Không có hồ sơ phù hợp với điều kiện tìm kiếm'
+    : 'Chưa có hồ sơ nào trong phạm vi xử lý';
 }
 
 interface CaseOfficerCasesPageProps {
@@ -73,13 +89,16 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Tìm kiếm theo mã hồ sơ
+  // Tìm kiếm theo mã hồ sơ & lọc theo nhóm người phụ trách (không dùng bộ lọc trạng thái)
   const [keywordInput, setKeywordInput] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
+  const [assigneeGroup, setAssigneeGroup] = useState<AssigneeGroup | undefined>(undefined);
 
-  // Modal xem chi tiết hồ sơ (dùng chung CaseDetailModal)
+  // Modal xem nhanh + nhận hồ sơ cho hồ sơ chờ xử lý chưa có người nhận
   const [detailOpen, setDetailOpen] = useState(false);
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
+  // Trang chi tiết 4 tab (Figma) cho hồ sơ đang xử lý / đã giao cho mình
+  const [detailPageCaseId, setDetailPageCaseId] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
 
   const canClaimCase =
@@ -99,9 +118,9 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
     return () => window.clearTimeout(timer);
   }, [keywordInput]);
 
-  // Chỉ tải các hồ sơ đang ở trạng thái chờ xử lý (RECEIVED) và chưa có người nhận
+  // Tải danh sách hồ sơ theo phạm vi quyền CASE_OFFICER (chưa nhận ở trạng thái chờ xử lý + đã giao cho mình)
   useEffect(() => {
-    if (activeSection !== 'cases') {
+    if (activeSection !== 'cases' || detailPageCaseId !== null) {
       return;
     }
 
@@ -112,23 +131,31 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
       setError('');
 
       try {
-        const firstRes = await getCases({
+        const baseParams: CaseSearchParams = {
           keyword: debouncedKeyword || undefined,
-          status: 'RECEIVED',
-          unassigned: 'true',
+        };
+
+        if (assigneeGroup === 'UNASSIGNED') {
+          baseParams.status = 'RECEIVED';
+          baseParams.unassigned = 'true';
+        } else if (assigneeGroup === 'ASSIGNED_TO_ME') {
+          baseParams.assignee_id = user.id;
+        }
+
+        const firstRes = await getCases({
+          ...baseParams,
           page,
           limit,
         });
         if (cancelled) return;
 
         const allMatchScope = firstRes.items.every((item) =>
-          isPendingUnassignedCase(item, debouncedKeyword),
+          matchesCaseOfficerScope(item, user.id, assigneeGroup, debouncedKeyword),
         );
 
-        // Nếu backend đã lọc đúng hồ sơ chưa có người nhận + tìm đúng theo mã hồ sơ, dùng phân trang server.
-        // Ngược lại, thu thập và lọc an toàn phía client để loại bỏ hồ sơ đã có người phụ trách.
         const needsClientScopeFallback =
-          !allMatchScope || firstRes.total > firstRes.items.length;
+          !allMatchScope ||
+          (assigneeGroup !== 'ASSIGNED_TO_ME' && firstRes.total > firstRes.items.length);
 
         if (!needsClientScopeFallback) {
           setItems(firstRes.items);
@@ -143,7 +170,8 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
         while (collected.length < expectedTotal && nextPage <= FALLBACK_MAX_PAGES) {
           const res = await getCases({
             keyword: debouncedKeyword || undefined,
-            status: 'RECEIVED',
+            status: assigneeGroup === 'UNASSIGNED' ? 'RECEIVED' : undefined,
+            assignee_id: assigneeGroup === 'ASSIGNED_TO_ME' ? user.id : undefined,
             page: nextPage,
             limit: FALLBACK_PAGE_LIMIT,
           });
@@ -158,7 +186,7 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
         }
 
         const scoped = collected.filter((item) =>
-          isPendingUnassignedCase(item, debouncedKeyword),
+          matchesCaseOfficerScope(item, user.id, assigneeGroup, debouncedKeyword),
         );
         const start = (page - 1) * limit;
         setItems(scoped.slice(start, start + limit));
@@ -180,20 +208,27 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
     return () => {
       cancelled = true;
     };
-  }, [activeSection, debouncedKeyword, page, limit, refreshTick]);
+  }, [activeSection, detailPageCaseId, debouncedKeyword, assigneeGroup, page, limit, user.id, refreshTick]);
 
   const handleResetFilters = () => {
     setKeywordInput('');
     setDebouncedKeyword('');
+    setAssigneeGroup(undefined);
     setPage(1);
   };
 
-  const handleOpenDetail = (caseId: string) => {
-    setSelectedCaseId(caseId);
-    setDetailOpen(true);
+  const handleOpenDetail = (record: CaseSummary) => {
+    // Hồ sơ đang chờ xử lý và chưa có người nhận -> mở modal cũ kèm nút Nhận hồ sơ
+    if (record.assignee_id === null && record.status === 'RECEIVED') {
+      setSelectedCaseId(record.id);
+      setDetailOpen(true);
+      return;
+    }
+    // Hồ sơ đã giao cho mình / đang xử lý -> mở giao diện chi tiết 4 tab theo thiết kế Figma
+    setDetailPageCaseId(record.id);
   };
 
-  const hasKeyword = Boolean(debouncedKeyword);
+  const hasFilters = Boolean(debouncedKeyword || assigneeGroup);
 
   const columns: TableColumnsType<CaseSummary> = useMemo(
     () => [
@@ -244,7 +279,7 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
             className="case-action-link"
             onClick={(event) => {
               event.stopPropagation();
-              handleOpenDetail(record.id);
+              handleOpenDetail(record);
             }}
           >
             Xem hồ sơ
@@ -319,7 +354,10 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 className={`cbxl-sidebar-item${isActive ? ' is-active' : ''}`}
-                onClick={() => setActiveSection(item.key)}
+                onClick={() => {
+                  setActiveSection(item.key);
+                  setDetailPageCaseId(null);
+                }}
               >
                 <span className="cbxl-sidebar-icon">{item.icon}</span>
                 <span className="cbxl-sidebar-label">{item.label}</span>
@@ -330,7 +368,16 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
       </aside>
 
       <section className="cbxl-main">
-        {activeSection === 'cases' && (
+        {activeSection === 'cases' && detailPageCaseId && (
+          <CaseOfficerDetailView
+            caseId={detailPageCaseId}
+            user={user}
+            onBack={() => setDetailPageCaseId(null)}
+            onCaseUpdated={() => setRefreshTick((tick) => tick + 1)}
+          />
+        )}
+
+        {activeSection === 'cases' && !detailPageCaseId && (
           <>
             <Typography.Title level={3} className="cbxl-page-title">
               Quản lý hồ sơ vụ việc
@@ -360,6 +407,19 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
                     }}
                   />
 
+                  <Select
+                    allowClear
+                    aria-label="Bộ lọc người phụ trách"
+                    className="cbxl-filter-assignee"
+                    placeholder="Bộ lọc người phụ trách"
+                    options={ASSIGNEE_FILTER_OPTIONS}
+                    value={assigneeGroup}
+                    onChange={(value) => {
+                      setAssigneeGroup(value);
+                      setPage(1);
+                    }}
+                  />
+
                   <Button className="cases-reset-btn" onClick={handleResetFilters}>
                     Đặt lại
                   </Button>
@@ -385,13 +445,13 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
                   pagination={false}
                   scroll={{ x: 760 }}
                   onRow={(record) => ({
-                    onClick: () => handleOpenDetail(record.id),
+                    onClick: () => handleOpenDetail(record),
                   })}
                   locale={{
                     emptyText: (
                       <Empty
                         image={Empty.PRESENTED_IMAGE_SIMPLE}
-                        description={getEmptyMessage(hasKeyword)}
+                        description={getEmptyMessage(hasFilters)}
                       />
                     ),
                   }}

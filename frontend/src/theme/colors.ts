@@ -60,6 +60,11 @@ export const colors = {
   brandDark: '#1f2937',
   sidebarActiveBg: '#608be6',
   sidebarHoverBg: '#f0f5ff',
+  softBlueBtnBg: '#e8efff',
+  dangerSoftBg: '#f5c2c2',
+  dangerText: '#b91c1c',
+  summaryBoxBg: '#f8fafc',
+  activityIconBg: '#eff4ff',
   cardShadow: 'rgba(15, 23, 42, 0.06)',
   modalShadow: 'rgba(0, 0, 0, 0.18)',
 } as const;

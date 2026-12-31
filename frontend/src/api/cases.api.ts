@@ -1,9 +1,11 @@
 import { apiClient } from './client';
 import type {
+  CaseActivityItem,
   CaseDetail,
   CaseRecord,
   CaseSearchParams,
   CaseSummary,
+  CreateCaseActivityInput,
   CreateCaseInput,
   CreatedCase,
   HealthResponse,
@@ -20,3 +22,5 @@ export const getCases = (params: CaseSearchParams = {}) =>
 export const getCaseById = (id: string) => apiClient.get<CaseDetail>(`/cases/${id}`).then((r) => r.data);
 export const createCase = (data: CreateCaseInput) => apiClient.post<CreatedCase>('/cases', data).then((r) => r.data);
 export const claimCase = (id: string) => apiClient.post<CaseRecord>(`/cases/${id}/claim`).then((r) => r.data);
+export const createCaseActivity = (id: string, data: CreateCaseActivityInput) =>
+  apiClient.post<CaseActivityItem>(`/cases/${id}/activities`, data).then((r) => r.data);
