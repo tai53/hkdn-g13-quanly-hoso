@@ -245,6 +245,23 @@ describe('CasesService.createActivity – POST /cases/:id/activities (G13-090)',
     assert.deepEqual(auditCalls.map((a) => [a.action, a.result, a.case_id]), [['CREATE', 'FAILED', null]]);
   });
 
+  it('không cho ghi diễn biến vào hồ sơ ngoài scope của CASE_OFFICER', async () => {
+    const { service, txQueries, txOutcome, auditCalls } = createFakes({ caseStatus: null });
+
+    await assert.rejects(
+      service.createActivity(CASE_ID, { content: 'Ghi chú ngoài phạm vi' }, OFFICER_ACTOR, IP),
+      NotFoundException,
+    );
+
+    assert.deepEqual(txOutcome, ['ROLLBACK']);
+    assert.match(txQueries[0].sql, /c\.assignee_id = :current_user_id::uuid OR c\.assignee_id IS NULL/);
+    assert.deepEqual(txQueries[0].params, { key: CASE_ID, current_user_id: OFFICER_ACTOR.id });
+    assert.equal(txQueries.some((query) => query.sql.includes('INSERT INTO case_activities')), false);
+    assert.deepEqual(auditCalls.map((audit) => [audit.action, audit.result, audit.case_id]), [
+      ['CREATE', 'FAILED', null],
+    ]);
+  });
+
   it('lỗi khi insert diễn biến: rollback cả UPDATE cases và không ghi SUCCESS', async () => {
     const { service, txOutcome, auditCalls } = createFakes({
       caseStatus: 'RECEIVED',

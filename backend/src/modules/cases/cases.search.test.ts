@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CurrentUserContext } from '../../common/types/current-user-context.interface';
@@ -21,11 +21,35 @@ const ACTOR: CurrentUserContext = {
   role_code: 'CASE_OFFICER',
   permissions: ['CASE_VIEW', 'CASE_UPDATE'],
 };
+const MANAGER_ACTOR: CurrentUserContext = {
+  id: '33333333-3333-3333-3333-333333333303',
+  username: 'quanly01',
+  full_name: 'Lê Hoàng Phúc',
+  role_id: '11111111-1111-1111-1111-111111111103',
+  role_code: 'CASE_MANAGER',
+  permissions: ['CASE_VIEW', 'CASE_ASSIGN'],
+};
+const INTAKE_ACTOR: CurrentUserContext = {
+  id: '33333333-3333-3333-3333-333333333301',
+  username: 'tiepnhan01',
+  full_name: 'Nguyễn Văn An',
+  role_id: '11111111-1111-1111-1111-111111111101',
+  role_code: 'INTAKE_OFFICER',
+  permissions: ['CASE_VIEW', 'CASE_CREATE'],
+};
 const CASE_ID = '44444444-4444-4444-4444-444444444401';
 const IP = '127.0.0.1';
 
 /** Không lọc gì: mọi tham số lọc đều null. */
-const NO_FILTER = { keyword: null, status: null, assignee_id: null, from_ts: null, to_ts: null, to_date: null };
+const NO_FILTER = {
+  keyword: null,
+  status: null,
+  assignee_id: null,
+  from_ts: null,
+  to_ts: null,
+  to_date: null,
+  current_user_id: ACTOR.id,
+};
 
 interface QueryCall {
   sql: string;
@@ -36,7 +60,7 @@ interface QueryCall {
 }
 
 /** Database giả: ghi lại câu SQL + tham số (chạy compileNamedQuery thật), trả dữ liệu mẫu theo bảng. */
-function createFakes(opts: { total?: number; caseExists?: boolean } = {}) {
+function createFakes(opts: { total?: number; caseExists?: boolean; scopeDenied?: boolean } = {}) {
   const calls: QueryCall[] = [];
   const auditCalls: AuditLogInput[] = [];
 
@@ -47,7 +71,11 @@ function createFakes(opts: { total?: number; caseExists?: boolean } = {}) {
       if (sql.includes('COUNT(*)')) return [{ total: opts.total ?? 0 }];
       if (sql.includes('FROM cases c') && sql.includes('LIMIT')) return [{ id: CASE_ID, code: 'HS-2026-0001' }];
       if (sql.includes('FROM cases c')) {
+        if (opts.scopeDenied) return [];
         return opts.caseExists === false ? [] : [{ id: CASE_ID, code: 'HS-2026-0001', assignee_name: ACTOR.full_name }];
+      }
+      if (sql.includes('SELECT id FROM cases')) {
+        return opts.caseExists === false ? [] : [{ id: CASE_ID }];
       }
       if (sql.includes('FROM case_activities')) return [{ id: 'act-1' }];
       if (sql.includes('FROM attachments')) return [{ id: 'att-1' }];
@@ -76,32 +104,34 @@ describe('CasesService.search – GET /cases (G13-061)', () => {
   it('không lọc: trả PageResponse mặc định page=1, limit=10, mới nhất trước', async () => {
     const { service, calls } = createFakes({ total: 25 });
 
-    const result = await service.search(toQuery());
+    const result = await service.search(toQuery(), ACTOR);
 
     assert.deepEqual(result, { items: [{ id: CASE_ID, code: 'HS-2026-0001' }], total: 25, page: 1, limit: 10 });
     assert.deepEqual(countCall(calls).params, NO_FILTER);
     assert.deepEqual(listCall(calls).params, { ...NO_FILTER, limit: 10, offset: 0 });
     assert.match(listCall(calls).sql, /ORDER BY c\.created_at DESC, c\.id DESC/);
     assert.match(listCall(calls).sql, /LEFT JOIN users u ON c\.assignee_id = u\.id/);
+    assert.match(countCall(calls).sql, /c\.assignee_id = :current_user_id::uuid OR c\.assignee_id IS NULL/);
+    assert.match(listCall(calls).sql, /c\.assignee_id = :current_user_id::uuid OR c\.assignee_id IS NULL/);
   });
 
   it('câu SQL cố định: đổi đúng sang $n, giữ ép kiểu, không còn :ten', async () => {
     const { service, calls } = createFakes();
 
-    await service.search(toQuery({ status: 'RECEIVED' }));
+    await service.search(toQuery({ status: 'RECEIVED' }), ACTOR);
 
     const { compiled, values } = listCall(calls);
     assert.match(compiled, /\$1::text IS NULL OR c\.code ILIKE \$1 ESCAPE '\\' OR c\.title ILIKE \$1 ESCAPE '\\'/);
     assert.match(compiled, /\$2::text IS NULL OR c\.status = \$2/);
-    assert.match(compiled, /LIMIT \$7 OFFSET \$8/);
+    assert.match(compiled, /LIMIT \$8 OFFSET \$9/);
     assert.doesNotMatch(compiled, /(^|[^:]):[a-z_]+/);
-    assert.deepEqual(values, [null, 'RECEIVED', null, null, null, null, 10, 0]);
+    assert.deepEqual(values, [null, 'RECEIVED', null, null, null, null, ACTOR.id, 10, 0]);
   });
 
   it('phân trang: page=3, limit=5 thì OFFSET 10', async () => {
     const { service, calls } = createFakes();
 
-    const result = await service.search(toQuery({ page: '3', limit: '5' }));
+    const result = await service.search(toQuery({ page: '3', limit: '5' }), ACTOR);
 
     assert.equal(result.page, 3);
     assert.equal(result.limit, 5);
@@ -109,10 +139,31 @@ describe('CasesService.search – GET /cases (G13-061)', () => {
     assert.equal(listCall(calls).params.offset, 10);
   });
 
+  it('INTAKE_OFFICER scope dùng created_by', async () => {
+    const { service, calls } = createFakes();
+
+    await service.search(toQuery(), INTAKE_ACTOR);
+
+    assert.match(countCall(calls).sql, /c\.created_by = :current_user_id::uuid/);
+    assert.match(listCall(calls).sql, /c\.created_by = :current_user_id::uuid/);
+    assert.doesNotMatch(countCall(calls).sql, /assignee_id = :current_user_id/);
+    assert.deepEqual(countCall(calls).params.current_user_id, INTAKE_ACTOR.id);
+  });
+
+  it('CASE_MANAGER scope chỉ xem hồ sơ giao cho CASE_OFFICER', async () => {
+    const { service, calls } = createFakes();
+
+    await service.search(toQuery(), MANAGER_ACTOR);
+
+    assert.match(countCall(calls).sql, /assigned_role\.code = 'CASE_OFFICER'/);
+    assert.match(listCall(calls).sql, /assigned_role\.code = 'CASE_OFFICER'/);
+    assert.equal(countCall(calls).params.current_user_id, undefined);
+  });
+
   it('keyword: tìm theo mã hoặc tiêu đề, được trim và thoát ký tự % _ \\', async () => {
     const { service, calls } = createFakes();
 
-    await service.search(toQuery({ keyword: '  50%_a\\b  ' }));
+    await service.search(toQuery({ keyword: '  50%_a\\b  ' }), ACTOR);
 
     assert.equal(countCall(calls).params.keyword, '%50\\%\\_a\\\\b%');
   });
@@ -120,7 +171,7 @@ describe('CasesService.search – GET /cases (G13-061)', () => {
   it('keyword chỉ có khoảng trắng thì bỏ qua', async () => {
     const { service, calls } = createFakes();
 
-    await service.search(toQuery({ keyword: '   ' }));
+    await service.search(toQuery({ keyword: '   ' }), ACTOR);
 
     assert.equal(countCall(calls).params.keyword, null);
   });
@@ -136,6 +187,7 @@ describe('CasesService.search – GET /cases (G13-061)', () => {
         from: '2026-12-01T00:00:00+07:00',
         to: '2026-12-31T23:59:59+07:00',
       }),
+      ACTOR,
     );
 
     const expected = {
@@ -145,6 +197,7 @@ describe('CasesService.search – GET /cases (G13-061)', () => {
       from_ts: '2026-12-01T00:00:00+07:00',
       to_ts: '2026-12-31T23:59:59+07:00',
       to_date: null,
+      current_user_id: ACTOR.id,
     };
     assert.deepEqual(countCall(calls).params, expected);
     assert.deepEqual(listCall(calls).params, { ...expected, limit: 10, offset: 0 });
@@ -153,7 +206,7 @@ describe('CasesService.search – GET /cases (G13-061)', () => {
   it('to chỉ có ngày: lấy trọn ngày đó (so với ngày kế tiếp)', async () => {
     const { service, calls } = createFakes();
 
-    await service.search(toQuery({ to: '2026-12-31' }));
+    await service.search(toQuery({ to: '2026-12-31' }), ACTOR);
 
     assert.equal(countCall(calls).params.to_date, '2026-12-31');
     assert.equal(countCall(calls).params.to_ts, null);
@@ -163,7 +216,10 @@ describe('CasesService.search – GET /cases (G13-061)', () => {
   it('from sau to: 400, không truy vấn database', async () => {
     const { service, calls } = createFakes();
 
-    await assert.rejects(service.search(toQuery({ from: '2026-12-31', to: '2026-12-01' })), BadRequestException);
+    await assert.rejects(
+      service.search(toQuery({ from: '2026-12-31', to: '2026-12-01' }), ACTOR),
+      BadRequestException,
+    );
     assert.equal(calls.length, 0);
   });
 });
@@ -211,7 +267,7 @@ describe('CasesService.findOne – GET /cases/:id (G13-061)', () => {
     await service.findOne('HS-2026-0001', ACTOR, IP);
 
     assert.match(calls[0].sql, /c\.code = :key OR c\.id::text = :key/);
-    assert.deepEqual(calls[0].values, ['HS-2026-0001']);
+    assert.deepEqual(calls[0].values, ['HS-2026-0001', ACTOR.id]);
   });
 
   it('chỉ lấy tệp chưa gỡ; dữ liệu liên quan đều lọc theo id hồ sơ', async () => {
@@ -239,8 +295,30 @@ describe('CasesService.findOne – GET /cases/:id (G13-061)', () => {
       },
     );
 
-    assert.equal(calls.length, 1);
+    assert.equal(calls.length, 2);
+    assert.match(calls[1].sql, /SELECT id FROM cases/);
     assert.deepEqual(auditCalls.map((a) => [a.action, a.result, a.case_id]), [['VIEW', 'FAILED', null]]);
+  });
+
+  it('hồ sơ tồn tại nhưng ngoài scope: 403', async () => {
+    const { service } = createFakes({ scopeDenied: true });
+
+    await assert.rejects(
+      service.findOne(CASE_ID, ACTOR, IP),
+      ForbiddenException,
+    );
+  });
+
+  it('INTAKE_OFFICER detail scope dùng created_by', async () => {
+    const { service, calls } = createFakes();
+
+    await service.findOne(CASE_ID, INTAKE_ACTOR, IP);
+
+    assert.match(calls[0].sql, /c\.created_by = :current_user_id::uuid/);
+    assert.deepEqual(calls[0].params, {
+      key: CASE_ID,
+      current_user_id: INTAKE_ACTOR.id,
+    });
   });
 });
 
