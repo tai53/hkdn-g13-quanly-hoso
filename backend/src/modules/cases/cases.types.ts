@@ -81,6 +81,8 @@ export interface Vehicle {
 
 export interface CaseDetail extends CaseRecord {
   assignee_name?: string | null;
+  /** Họ tên người tạo hồ sơ; null với dữ liệu cũ chưa có created_by. */
+  created_by_name: string | null;
   activities: CaseActivity[];
   attachments: Attachment[];
   subjects: Subject[];

@@ -439,7 +439,8 @@ export default function CaseOfficerDetailView({
   const assignedActivity = activitiesOldestFirst.find(
     (item) => item.old_status === 'RECEIVED' && item.new_status === 'IN_PROGRESS',
   );
-  const intakeOfficerName = receivedActivity?.actor_name || '—';
+  // Dữ liệu cũ chưa có created_by thì lấy người thực hiện diễn biến tiếp nhận
+  const intakeOfficerName = detail.created_by_name || receivedActivity?.actor_name || '—';
   // Không có diễn biến nhận xử lý thì để "—", không suy ra từ updated_at
   const assignedAtText = formatDateTimeDash(assignedActivity?.created_at);
 

@@ -103,6 +103,14 @@ INSERT INTO case_activities (id, case_id, actor_id, content, old_status, new_sta
         'Đã lấy lời khai nhân chứng bảo vệ ca trực sáng.',
         NULL,
         NULL
+    ),
+    (
+        '55555555-5555-5555-5555-555555555504',
+        '44444444-4444-4444-4444-444444444402',
+        '33333333-3333-3333-3333-333333333301',
+        'Tiếp nhận hồ sơ vụ việc',
+        NULL,
+        'RECEIVED'
     );
 
 -- 7. TỆP ĐÍNH KÈM (attachments - quản lý riêng theo từng hồ sơ)

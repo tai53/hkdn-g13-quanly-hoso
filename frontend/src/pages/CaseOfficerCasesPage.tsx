@@ -235,6 +235,12 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
     setSelectedCaseId(null);
   };
 
+  // Hồ sơ có thể vừa được người khác nhận (409) -> tải lại danh sách khi đóng modal
+  const handleCloseModal = () => {
+    setDetailOpen(false);
+    setRefreshTick((tick) => tick + 1);
+  };
+
   const hasFilters = Boolean(debouncedKeyword || assigneeGroup);
 
   const columns: TableColumnsType<CaseSummary> = useMemo(
@@ -507,7 +513,7 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
         key={selectedCaseId ?? 'none'}
         caseId={selectedCaseId}
         open={detailOpen}
-        onClose={() => setDetailOpen(false)}
+        onClose={handleCloseModal}
         canClaim={canClaimCase}
         onClaimSuccess={handleClaimSuccess}
       />

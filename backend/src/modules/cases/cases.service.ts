@@ -182,11 +182,14 @@ export class CasesService {
   private async findCaseWithAssignee(
     idOrCode: string,
     scope: CaseAccessScope,
-  ): Promise<(CaseRecord & { assignee_name: string | null }) | null> {
-    const rows = await this.db.queryNamed<CaseRecord & { assignee_name: string | null }>(
-      `SELECT c.*, u.full_name AS assignee_name
+  ): Promise<(CaseRecord & { assignee_name: string | null; created_by_name: string | null }) | null> {
+    const rows = await this.db.queryNamed<
+      CaseRecord & { assignee_name: string | null; created_by_name: string | null }
+    >(
+      `SELECT c.*, u.full_name AS assignee_name, creator.full_name AS created_by_name
        FROM cases c
        LEFT JOIN users u ON c.assignee_id = u.id
+       LEFT JOIN users creator ON c.created_by = creator.id
        WHERE (c.code = :key OR c.id::text = :key)
          AND ${scope.condition}`,
       { key: idOrCode, ...scope.params },
