@@ -228,6 +228,13 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
     setDetailPageCaseId(record.id);
   };
 
+  // Nhận hồ sơ thành công -> đóng modal xem nhanh và mở thẳng trang chi tiết 4 tab (G13-099)
+  const handleClaimSuccess = () => {
+    setDetailOpen(false);
+    setDetailPageCaseId(selectedCaseId);
+    setSelectedCaseId(null);
+  };
+
   const hasFilters = Boolean(debouncedKeyword || assigneeGroup);
 
   const columns: TableColumnsType<CaseSummary> = useMemo(
@@ -495,12 +502,14 @@ export default function CaseOfficerCasesPage({ user }: CaseOfficerCasesPageProps
           )}
       </section>
 
+      {/* key: tạo modal mới cho mỗi hồ sơ để không chớp nội dung của hồ sơ vừa nhận */}
       <CaseDetailModal
+        key={selectedCaseId ?? 'none'}
         caseId={selectedCaseId}
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
         canClaim={canClaimCase}
-        onClaimSuccess={() => setRefreshTick((tick) => tick + 1)}
+        onClaimSuccess={handleClaimSuccess}
       />
     </div>
   );
