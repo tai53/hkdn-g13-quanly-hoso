@@ -433,17 +433,15 @@ export default function CaseOfficerDetailView({
     badgeClass: 'case-status-pill case-status-received',
   };
 
-  // Lấy cán bộ tiếp nhận và thời điểm tiếp nhận xử lý từ dữ liệu activities trong SQL
-  const receivedActivity = [...detail.activities]
-    .reverse()
-    .find((item) => item.new_status === 'RECEIVED');
-  const assignedActivity = detail.activities.find(
-    (item) => item.new_status === 'IN_PROGRESS',
+  // Backend trả diễn biến mới nhất trước; đảo lại để lấy lần tiếp nhận / nhận xử lý đầu tiên
+  const activitiesOldestFirst = [...detail.activities].reverse();
+  const receivedActivity = activitiesOldestFirst.find((item) => item.new_status === 'RECEIVED');
+  const assignedActivity = activitiesOldestFirst.find(
+    (item) => item.old_status === 'RECEIVED' && item.new_status === 'IN_PROGRESS',
   );
   const intakeOfficerName = receivedActivity?.actor_name || '—';
-  const assignedAtText = formatDateTimeDash(
-    assignedActivity?.created_at ?? detail.updated_at,
-  );
+  // Không có diễn biến nhận xử lý thì để "—", không suy ra từ updated_at
+  const assignedAtText = formatDateTimeDash(assignedActivity?.created_at);
 
   const nextStatusOptions = STATUS_OPTIONS.filter((opt) => opt.value !== detail.status);
 
