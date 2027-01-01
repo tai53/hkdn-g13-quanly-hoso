@@ -10,6 +10,7 @@ export interface CaseRecord {
   summary: string | null;
   status: CaseStatus;
   assignee_id: string | null;
+  created_by: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -93,6 +94,8 @@ export interface CaseVehicleItem {
 
 export interface CaseDetail extends CaseRecord {
   assignee_name?: string | null;
+  /** Họ tên người tạo hồ sơ; null với dữ liệu cũ chưa có created_by. */
+  created_by_name: string | null;
   activities: CaseActivityItem[];
   attachments: CaseAttachmentItem[];
   subjects: CaseSubjectItem[];

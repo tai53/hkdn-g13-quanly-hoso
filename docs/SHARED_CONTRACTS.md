@@ -306,11 +306,17 @@ chuỗi ISO 8601, còn kiểu `Date` được dùng trong bản ghi backend.
 | Endpoint | HTTP | Dữ liệu trả về |
 |---|---|---|
 | `GET /api/cases` | `200` | `PageResponse<CaseSummary>` gồm `items`, `total`, `page`, `limit` |
-| `GET /api/cases/:id` | `200`, `404` nếu không tìm thấy | `CaseDetail` gồm thông tin hồ sơ, `activities`, `attachments`, `subjects`, `vehicles` |
+| `GET /api/cases/:id` | `200`; `403` nếu ngoài phạm vi của vai trò; `404` nếu không tìm thấy | `CaseDetail` gồm thông tin hồ sơ, `assignee_name`, `created_by_name`, `activities`, `attachments`, `subjects`, `vehicles` |
 | `POST /api/cases` | `201` | `CreatedCase` gồm hồ sơ vừa tạo và `activities` ban đầu |
+| `POST /api/cases/:id/claim` | `200`; `403` nếu không phải `CASE_OFFICER`; `404`; `409` nếu đã có người nhận hoặc không còn `RECEIVED` | `CaseRecord` sau khi nhận (`IN_PROGRESS`) |
+| `POST /api/cases/:id/activities` | `201`; `400` nếu thiếu cả `content` và `new_status`; `404` nếu không tìm thấy hoặc ngoài phạm vi | `CaseActivity` vừa tạo |
 
-`GET /api/cases` nhận `keyword` (mã hoặc tiêu đề), `status`, `assignee_id`, `from`,
-`to`, `page`, `limit`. Khoảng thời gian so với `created_at`. Nếu `to` chỉ có
+`created_by_name` là họ tên người tạo hồ sơ, bằng `null` với dữ liệu cũ chưa có
+`created_by`. `activities` trả mới nhất trước.
+
+`GET /api/cases` nhận `keyword` (mã hoặc tiêu đề), `status`, `assignee_id`,
+`unassigned` (`true`/`false`, không dùng `true` cùng `assignee_id`), `from`, `to`,
+`page`, `limit`. Khoảng thời gian so với `created_at`. Nếu `to` chỉ có
 ngày, kết quả bao gồm cả ngày đó. Danh sách sắp theo thời điểm tiếp nhận mới
 nhất trước. `status` nhận `RECEIVED`, `IN_PROGRESS` hoặc `COMPLETED`. Nếu `from`
 sau `to`, API trả `400`. `:id` ở API chi tiết nhận UUID hoặc mã hồ sơ.
@@ -318,7 +324,7 @@ sau `to`, API trả `400`. `:id` ở API chi tiết nhận UUID hoặc mã hồ 
 `POST /api/cases` nhận `title` và các trường tùy chọn `occurred_at`, `location`,
 `summary`, `assignee_id`. Khi tạo thành công, hồ sơ có trạng thái `RECEIVED`
 và diễn biến tiếp nhận đầu tiên. Frontend gọi các API này qua `getCases`,
-`getCaseById` và `createCase` trong `frontend/src/api/cases.api.ts`.
+`getCaseById`, `createCase`, `claimCase` và `createCaseActivity` trong `frontend/src/api/cases.api.ts`.
 
 ### Trạng thái tích hợp SP07
 

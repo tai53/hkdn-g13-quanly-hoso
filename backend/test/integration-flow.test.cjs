@@ -225,6 +225,8 @@ test('IT-15 GET /cases/:id theo UUID và theo mã: đủ thông tin cơ bản v�
     assert.equal(res.body.activities.length, 1);
     assert.equal(res.body.activities[0].new_status, 'RECEIVED');
     assert.equal(res.body.activities[0].actor_name, ctx.intakeUser.full_name);
+    assert.equal(res.body.created_by, ctx.intakeUser.id);
+    assert.equal(res.body.created_by_name, ctx.intakeUser.full_name);
     assert.ok(Array.isArray(res.body.attachments));
     assert.ok(Array.isArray(res.body.subjects));
     assert.ok(Array.isArray(res.body.vehicles));
