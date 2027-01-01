@@ -312,7 +312,7 @@ export class CasesService {
           {
             case_id: claimed.id,
             actor_id: actor.id,
-            content: 'Tự nhận hồ sơ vụ việc',
+            content: 'Nhận xử lý hồ sơ vụ việc',
           },
         );
         await this.auditLogs.logInTransaction(tx, {

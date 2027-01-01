@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRightOutlined, CheckOutlined, ReloadOutlined } from '@ant-design/icons';
+import { ArrowRightOutlined, CheckOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, App as AntApp, Button, Descriptions, Empty, Modal, Spin, Tag, Timeline, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { claimCase, getCaseById } from '../api/cases.api';
 import { getErrorMessage } from '../api/client';
 import { STATUS_META } from '../constants/caseStatus';
 import type { CaseActivityItem, CaseDetail, CaseStatus } from '../types/cases';
+import CreateCaseActivityModal from './CreateCaseActivityModal';
 
 const DATE_TIME_FORMAT = 'DD/MM/YYYY HH:mm';
 
@@ -29,10 +30,14 @@ function StatusTag({ status }: { status: CaseStatus }) {
 /** Một diễn biến: người thực hiện, thời điểm, nội dung và thay đổi trạng thái (nếu có). */
 function ActivityItem({ activity }: { activity: CaseActivityItem }) {
   const hasStatusChange = Boolean(activity.new_status && activity.new_status !== activity.old_status);
+  const isSystemActivity = activity.old_status === null && activity.new_status === 'RECEIVED';
 
   return (
     <div className="case-activity">
       <div className="case-activity-header">
+        <Tag color={isSystemActivity ? 'gold' : 'blue'}>
+          {isSystemActivity ? 'Diễn biến hệ thống' : 'Diễn biến cán bộ'}
+        </Tag>
         <Typography.Text strong>{activity.actor_name || 'Không rõ người thực hiện'}</Typography.Text>
         <Typography.Text type="secondary" className="case-activity-time">
           {formatDateTime(activity.created_at)}
@@ -60,6 +65,7 @@ interface CaseDetailModalProps {
   /** UUID hoặc mã hồ sơ cần xem; null khi chưa chọn hồ sơ. */
   caseId: string | null;
   open: boolean;
+  canCreateActivity?: boolean;
   onClose: () => void;
   /** Cho phép hiển thị nút "Nhận hồ sơ" khi hồ sơ chưa có người phụ trách (CBXL). */
   canClaim?: boolean;
@@ -69,11 +75,12 @@ interface CaseDetailModalProps {
 
 /**
  * Xem chi tiết hồ sơ (G13-073): gọi GET /cases/:id, hiển thị thông tin cơ bản
- * và lịch sử diễn biến xử lý (mới nhất trước, đúng thứ tự Backend trả về).
+ * và lịch sử diễn biến xử lý theo thứ tự thời gian cũ đến mới.
  */
 export default function CaseDetailModal({
   caseId,
   open,
+  canCreateActivity = false,
   onClose,
   canClaim = false,
   onClaimSuccess,
@@ -82,6 +89,7 @@ export default function CaseDetailModal({
   const [detail, setDetail] = useState<CaseDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [activityModalOpen, setActivityModalOpen] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState('');
   // Chỉ nhận kết quả của lần tải mới nhất: chọn nhanh hồ sơ khác thì bỏ qua phản hồi cũ.
@@ -117,7 +125,17 @@ export default function CaseDetailModal({
     setClaimError('');
     setClaiming(false);
     setLoading(false);
+    setActivityModalOpen(false);
     onClose();
+  };
+
+  const handleActivityCreated = (activity: CaseActivityItem) => {
+    setDetail((current) => {
+      if (!current || current.id !== activity.case_id) return current;
+      const activities = [...current.activities.filter((item) => item.id !== activity.id), activity]
+        .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id));
+      return { ...current, activities };
+    });
   };
 
   const handleClaim = async () => {
@@ -165,6 +183,9 @@ export default function CaseDetailModal({
     }
 
     if (!detail) return null;
+    const orderedActivities = [...detail.activities].sort(
+      (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id),
+    );
 
     return (
       <div className="cases-detail-content">
@@ -206,63 +227,84 @@ export default function CaseDetailModal({
           </Descriptions>
         </section>
 
-        {detail.status !== 'RECEIVED' && (
-          <section className="case-detail-section" aria-label="Diễn biến xử lý">
+        <section className="case-detail-section" aria-label="Diễn biến xử lý">
+          <div className="case-detail-activity-heading">
             <Typography.Title level={5} className="case-detail-section-title">
               Diễn biến xử lý ({detail.activities.length})
             </Typography.Title>
-            {detail.activities.length === 0 ? (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Hồ sơ chưa có diễn biến xử lý" />
-            ) : (
-              <Timeline
-                className="case-activity-timeline"
-                items={detail.activities.map((activity) => ({
-                  key: activity.id,
-                  color: activity.new_status ? TIMELINE_COLOR[activity.new_status] : 'gray',
-                  children: <ActivityItem activity={activity} />,
-                }))}
-              />
+            {canCreateActivity && (
+              <Button
+                type="primary"
+                size="small"
+                icon={<PlusOutlined />}
+                onClick={() => setActivityModalOpen(true)}
+              >
+                Ghi nhận diễn biến
+              </Button>
             )}
-          </section>
-        )}
+          </div>
+          {detail.activities.length === 0 ? (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Hồ sơ chưa có diễn biến xử lý" />
+          ) : (
+            <Timeline
+              className="case-activity-timeline"
+              items={orderedActivities.map((activity) => ({
+                key: activity.id,
+                color: activity.new_status ? TIMELINE_COLOR[activity.new_status] : 'gray',
+                children: <ActivityItem activity={activity} />,
+              }))}
+            />
+          )}
+        </section>
       </div>
     );
   };
 
   const showClaimButton = Boolean(
-    canClaim && detail && detail.assignee_id === null && detail.status !== 'COMPLETED',
+    canClaim && detail && detail.assignee_id === null && detail.status === 'RECEIVED',
   );
 
   return (
-    <Modal
-      title={detail ? `Chi tiết hồ sơ ${detail.code}` : 'Chi tiết hồ sơ'}
-      open={open}
-      onCancel={handleClose}
-      footer={
-        <>
-          {showClaimButton && (
+    <>
+      <Modal
+        title={detail ? `Chi tiết hồ sơ ${detail.code}` : 'Chi tiết hồ sơ'}
+        open={open}
+        onCancel={handleClose}
+        footer={
+          <>
+            {showClaimButton && (
+              <Button
+                type="primary"
+                icon={<CheckOutlined />}
+                loading={claiming}
+                onClick={() => void handleClaim()}
+              >
+                Nhận hồ sơ
+              </Button>
+            )}
             <Button
-              type="primary"
-              icon={<CheckOutlined />}
-              loading={claiming}
-              onClick={() => void handleClaim()}
+              type={showClaimButton ? 'default' : 'primary'}
+              disabled={claiming}
+              onClick={handleClose}
             >
-              Nhận hồ sơ
+              Đóng
             </Button>
-          )}
-          <Button
-            type={showClaimButton ? 'default' : 'primary'}
-            disabled={claiming}
-            onClick={handleClose}
-          >
-            Đóng
-          </Button>
-        </>
-      }
-      width={760}
-      destroyOnHidden
-    >
-      {renderBody()}
-    </Modal>
+          </>
+        }
+        width={760}
+        destroyOnHidden
+      >
+        {renderBody()}
+      </Modal>
+      {caseId && detail && (
+        <CreateCaseActivityModal
+          open={activityModalOpen}
+          caseId={caseId}
+          caseCode={detail.code}
+          onCancel={() => setActivityModalOpen(false)}
+          onCreated={handleActivityCreated}
+        />
+      )}
+    </>
   );
 }

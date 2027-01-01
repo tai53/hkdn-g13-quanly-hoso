@@ -130,10 +130,10 @@ async function verifyDatabase(caseId, ownerId) {
     [caseId],
   );
   assert.equal(activity.rows.length, 2);
-  const claimActivities = activity.rows.filter(row => row.content === 'Tự nhận hồ sơ vụ việc');
+  const claimActivities = activity.rows.filter(row => row.content === 'Nhận xử lý hồ sơ vụ việc');
   assert.deepEqual(claimActivities, [{
     actor_id: ownerId,
-    content: 'Tự nhận hồ sơ vụ việc',
+    content: 'Nhận xử lý hồ sơ vụ việc',
     old_status: 'RECEIVED',
     new_status: 'IN_PROGRESS',
   }]);

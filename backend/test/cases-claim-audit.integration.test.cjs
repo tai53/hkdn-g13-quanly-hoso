@@ -16,7 +16,7 @@ const pool = new Pool({
   user: process.env.DB_USER, password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME, connectionTimeoutMillis: 5000, query_timeout: 10000,
 });
-const CONTENT = 'Tự nhận hồ sơ vụ việc';
+const CONTENT = 'Nhận xử lý hồ sơ vụ việc';
 const PASSWORD = process.env.TEST_PASSWORD || 'Test@1234';
 let intake, officer, admin;
 
@@ -177,7 +177,7 @@ async function verifyRollback(table, label) {
   assertInitial(initial);
   const key = 'g13096_feedback_block_' + randomUUID().replace(/-/g, '');
   const condition = table === 'case_activities'
-    ? "content IS DISTINCT FROM 'Tự nhận hồ sơ vụ việc'"
+    ? "content IS DISTINCT FROM 'Nhận xử lý hồ sơ vụ việc'"
     : "action <> 'ASSIGN'";
   await pool.query(`ALTER TABLE ${table} ADD CONSTRAINT ${key}
     CHECK (case_id IS DISTINCT FROM '${item.id}'::uuid OR (${condition})) NOT VALID`);

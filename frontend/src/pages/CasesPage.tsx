@@ -89,6 +89,7 @@ export default function CasesPage({ user }: CasesPageProps) {
 
   const canCreateCase = !user || user.permissions.includes('CASE_CREATE');
   const canListUsers = Boolean(user?.permissions.includes('USER_ROLE_MANAGE'));
+  const canCreateActivity = Boolean(user?.permissions.includes('ACTIVITY_CREATE'));
 
   // Debounce từ khóa tìm kiếm để giảm số lần gọi API khi gõ
   useEffect(() => {
@@ -512,6 +513,7 @@ export default function CasesPage({ user }: CasesPageProps) {
       <CaseDetailModal
         caseId={selectedCaseId}
         open={detailOpen}
+        canCreateActivity={canCreateActivity}
         onClose={() => setDetailOpen(false)}
       />
     </div>
