@@ -97,7 +97,7 @@ test('CU-01 Correct role can claim an available case', async () => {
   assert.deepEqual(calls[1].params, {
     case_id: caseId,
     actor_id: actor.id,
-    content: 'Tự nhận hồ sơ vụ việc',
+    content: 'Nhận xử lý hồ sơ vụ việc',
   });
   assert.deepEqual(auditCalls, [{
     user_id: actor.id, username: actor.username, case_id: caseId,
